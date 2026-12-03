@@ -13,7 +13,7 @@ using RelocatableFolders
 
 using ProgressMeter
 using AxisArrays
-import TomoImages
+import Tomograms
 using LinearAlgebra
 using Random
 using OhMyThreads

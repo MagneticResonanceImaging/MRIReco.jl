@@ -5,7 +5,7 @@ export AcquisitionGeometry, acquisitionGeometry
 
 Where the slices of an acquisition lie, one entry per slice in the order of the slices of the k-space data:
 
-* `space` - the space of the coordinates, a `TomoImages.AbstractSpace`; data read from MRD (ISMRMRD) files lies in
+* `space` - the space of the coordinates, a `Tomograms.AbstractSpace`; data read from MRD (ISMRMRD) files lies in
   `LPS()`, the patient coordinates of the format
 * `positions` - the center of the excited volume of each slice, in mm
 * `read_dir`, `phase_dir`, `slice_dir` - the directions of the readout, the phase encoding and the slice (or second

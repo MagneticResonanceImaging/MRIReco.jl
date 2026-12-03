@@ -22,10 +22,10 @@ function applySubspace(I::AbstractArray{Complex{T},6}, basis::AbstractMatrix{Com
   return I2
 end
 
-function applySubspace(I::TomoImages.AbstractTomoImage{Complex{T},6}, basis::AbstractMatrix{Complex{T}}) where {T}
+function applySubspace(I::Tomograms.AbstractTomogram{Complex{T},6}, basis::AbstractMatrix{Complex{T}}) where {T}
   I2 = applySubspace(parent(I), basis)
-  d = TomoImages.dims(I)
+  d = Tomograms.dims(I)
   k = keys(d)
   dims = NamedTuple{(k[1], k[2], k[3], :echo, k[5], k[6])}((d[1], d[2], d[3], Base.OneTo(size(I2, 4)), d[5], d[6]))
-  return TomoImages.TomoImage(I2, TomoImages.geometry(I); dims, meta=TomoImages.meta(I))
+  return Tomograms.Tomogram(I2, Tomograms.geometry(I); dims, meta=Tomograms.meta(I))
 end

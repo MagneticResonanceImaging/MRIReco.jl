@@ -3,7 +3,7 @@ export imageGeometry
 """
     makeImage(I::AbstractArray{Complex{T},6}, acqData::AcquisitionData)
 
-returns the reconstruction `I` as a `TomoImages.TomoImage` with the dimensions `x`, `y`, `z` (the grid of
+returns the reconstruction `I` as a `Tomograms.Tomogram` with the dimensions `x`, `y`, `z` (the grid of
 [`imageGeometry`](@ref)), `echo`, `coil` and `repetition`. The echo dimension holds the echo times of the
 trajectories in ms if it has one entry per contrast and the echo times are positive (0 is the default of a
 trajectory, not given) and increase; otherwise it, like the coil and the repetition dimensions, holds the indices.
@@ -11,11 +11,11 @@ trajectory, not given) and increase; otherwise it, like the coil and the repetit
 function makeImage(I::AbstractArray{Complex{T},6}, acqData::AcquisitionData{T}) where {T}
   geom = imageGeometry(acqData, (size(I, 1), size(I, 2), size(I, 3)))
   TE = [Float64(echoTime(trajectory(acqData, c))) for c in 1:numContrasts(acqData)]
-  echo = length(TE) == size(I, 4) && all(>(0), TE) && all(>(0), diff(TE)) ? TomoImages.NumericAxis(1000 .* TE; unit="ms") :
+  echo = length(TE) == size(I, 4) && all(>(0), TE) && all(>(0), diff(TE)) ? Tomograms.NumericAxis(1000 .* TE; unit="ms") :
          Base.OneTo(size(I, 4))
-  dims = (x=TomoImages.GridAxis(1), y=TomoImages.GridAxis(2), z=TomoImages.GridAxis(3), echo=echo,
+  dims = (x=Tomograms.GridAxis(1), y=Tomograms.GridAxis(2), z=Tomograms.GridAxis(3), echo=echo,
           coil=Base.OneTo(size(I, 5)), repetition=Base.OneTo(size(I, 6)))
-  return TomoImages.TomoImage(I, geom; dims)
+  return Tomograms.Tomogram(I, geom; dims)
 end
 
 """
@@ -46,7 +46,7 @@ function imageGeometry(acqData::AcquisitionData{T,D}, sz::NTuple{3,Int}) where {
     geom = placedGeometry(g, sp, sz, D, fov[3])
     geom === nothing || return geom
   end
-  return TomoImages.GridGeometry(sz; spacing=sp, origin=(0.0, 0.0, 0.0))
+  return Tomograms.GridGeometry(sz; spacing=sp, origin=(0.0, 0.0, 0.0))
 end
 
 # the grid in the space of `g`, or `nothing` (with a warning) if the slices do not lie on one grid
@@ -82,5 +82,5 @@ function placedGeometry(g::AcquisitionGeometry, sp, sz, D, fovz)
   for k in 1:D
     center -= (sz[k] ÷ 2) * spacing[k] * dirs[:, k]
   end
-  return TomoImages.GridGeometry(sz; spacing, voxelsize, origin=center, direction=dirs, space=g.space)
+  return Tomograms.GridGeometry(sz; spacing, voxelsize, origin=center, direction=dirs, space=g.space)
 end
