@@ -34,5 +34,6 @@ function regrid(acqData::AcquisitionData{T,2}, kspaceSize::NTuple{2,Int64};
     end
   end
 
-  return AcquisitionData(CartesianTrajectory(T,kspaceSize[2],kspaceSize[1]), kdata_cart, encodingSize=kspaceSize, fov=acqData.fov)
+  return AcquisitionData(CartesianTrajectory(T,kspaceSize[2],kspaceSize[1]), kdata_cart, encodingSize=kspaceSize, fov=acqData.fov,
+                         geometry=acqData.geometry)
 end

@@ -132,5 +132,5 @@ function (params::MultiCoilIterativeParameters)(
   numRep = numRepetitions(acqData)
   
   Ireco_ = reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, 1, numRep)
-  return makeAxisArray(Ireco_, acqData)
+  return makeImage(Ireco_, acqData)
 end

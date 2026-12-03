@@ -149,5 +149,5 @@ function (params::MultiCoilIterativeParameters)(
     Ireco_ = reshape(Ireco, reconSize[1], reconSize[2], reconSize[3], numBasis, 1, numRep)
   end
   
-  return makeAxisArray(Ireco_, acqData)
+  return makeImage(Ireco_, acqData)
 end

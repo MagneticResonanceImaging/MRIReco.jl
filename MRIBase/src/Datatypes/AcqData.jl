@@ -16,6 +16,8 @@ struct describing MRI acquisition data with floating point precision `T` and `D`
 * `subsampleIndices::Vector{Vector{Int64}}` - indices sampled for each echo/contrast
 * `encodingSize::NTuple{D,Int64}`           - size of the underlying image matrix
 * `fov::NTuple{3,Float64}`                  - field of view in mm
+* `geometry::Union{Nothing,AcquisitionGeometry}` - where the slices lie (see [`AcquisitionGeometry`](@ref)), or
+                                              `nothing` if the data does not say
 """
 mutable struct AcquisitionData{T <: AbstractFloat, D}
   sequenceInfo::Dict{Symbol,Any}
@@ -24,7 +26,16 @@ mutable struct AcquisitionData{T <: AbstractFloat, D}
   subsampleIndices::Vector{Vector{Int64}}
   encodingSize::NTuple{D, Int64}
   fov::NTuple{3,Float64}
+  geometry::Union{Nothing,AcquisitionGeometry}
 end
+
+# the constructor from before the geometry: without geometry
+AcquisitionData(seqInfo::Dict{Symbol,Any}, tr::Vector{<:Trajectory}, kdata::Array{<:Matrix{<:Complex},3},
+                idx::Vector{Vector{Int64}}, encodingSize::NTuple, fov) =
+  AcquisitionData(seqInfo, tr, kdata, idx, encodingSize, fov, nothing)
+AcquisitionData{T,D}(seqInfo::Dict{Symbol,Any}, tr::Vector{<:Trajectory}, kdata::Array{<:Matrix{<:Complex},3},
+                     idx::Vector{Vector{Int64}}, encodingSize::NTuple, fov) where {T,D} =
+  AcquisitionData{T,D}(seqInfo, tr, kdata, idx, encodingSize, fov, nothing)
 
 """
     fieldOfView(acq::AcquisitionData)
@@ -73,7 +84,7 @@ numRepetitions(acqData::AcquisitionData) = size(acqData.kdata,3)
 """
     AcquisitionData(tr::K,kdata::Array{Matrix{Complex{T}},3}; seqInfo=Dict{Symbol,Any}()
                         , idx=nothing, encodingSize=ntuple(d->0, ndims(tr)), fov=(0.0, 0.0, 0.0)
-                        , kargs...) where {T <: AbstractFloat, K <: Union{Trajectory,Vector{Trajectory{T}}}}
+                        , geometry=nothing, kargs...) where {T <: AbstractFloat, K <: Union{Trajectory,Vector{Trajectory{T}}}}
 
 constructor for `AcquisitionData`
 
@@ -86,6 +97,7 @@ constructor for `AcquisitionData`
 * (`encodingSize`) - size of the underlying image matrix, by default zeros; pass it for a vector of trajectories,
   for which the default has only one entry
 * (`fov=(0.0, 0.0, 0.0)`) - field of view in mm
+* (`geometry=nothing`) - where the slices lie, an [`AcquisitionGeometry`](@ref) with one entry per slice of `kdata`
 
 Other keyword arguments are ignored.
 """
@@ -94,6 +106,7 @@ function AcquisitionData(tr::K, kdata::Array{Matrix{Complex{T}},3}
                         , idx = nothing
                         , encodingSize = ntuple(d->0, ndims(tr))
                         , fov = ntuple(d->0.0, 3)
+                        , geometry = nothing
                         , kargs...) where {T <: AbstractFloat, K <: Union{Trajectory,Vector{Trajectory{T}}}}
   tr_vec = vec(tr)
   if idx != nothing
@@ -108,7 +121,9 @@ function AcquisitionData(tr::K, kdata::Array{Matrix{Complex{T}},3}
     end
   end
 
-  return AcquisitionData(seqInfo, tr_vec, kdata, subsampleIndices, encodingSize, fov)
+  geometry === nothing || length(geometry.positions) == size(kdata, 2) ||
+    throw(ArgumentError("the geometry has $(length(geometry.positions)) slices, the data $(size(kdata, 2))"))
+  return AcquisitionData(seqInfo, tr_vec, kdata, subsampleIndices, encodingSize, fov, geometry)
 end
 
 """
@@ -461,7 +476,8 @@ function convert3dTo2d(acqData::AcquisitionData{T,3}) where {T}
     subsampleIndices2d[i] = sort(unique(idx))
   end
 
-  return AcquisitionData(acqData.sequenceInfo, tr2d, kdata2d, subsampleIndices2d, acqData.encodingSize[1:2], acqData.fov)
+  return AcquisitionData(acqData.sequenceInfo, tr2d, kdata2d, subsampleIndices2d, acqData.encodingSize[1:2], acqData.fov,
+                         nothing)  # the readout becomes the slices; the geometry is not converted (yet)
 end
 
 

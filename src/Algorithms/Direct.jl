@@ -71,7 +71,7 @@ function (params::AbstractDirectMRIRecoParameters)(algo::AbstractDirectMRIRecoAl
   end
 
   Ireco = reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, numChan, numRep)
-  return makeAxisArray(Ireco, acqData)
+  return makeImage(Ireco, acqData)
 end
 
 # Reconstruction loop

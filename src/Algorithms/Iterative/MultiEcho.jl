@@ -153,5 +153,5 @@ function (params::MultiEchoIterativeParameters)(
     Ireco_ = reshape(Ireco, reconSize[1], reconSize[2], reconSize[3], numContr, numChan, numRep)
   end
   
-  return makeAxisArray(Ireco_, acqData)
+  return makeImage(Ireco_, acqData)
 end

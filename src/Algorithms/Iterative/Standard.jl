@@ -117,5 +117,5 @@ function (params::StandardIterativeParameters)(
   numRep = numRepetitions(acqData)
   
   Ireco = reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, numChan, numRep)
-  return makeAxisArray(Ireco, acqData)
+  return makeImage(Ireco, acqData)
 end

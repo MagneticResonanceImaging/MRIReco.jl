@@ -79,7 +79,7 @@ function reconstruction_simple( acqData::AcquisitionData{T}
   end
   Ireco = reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, numChan, numRep)
 
-  return makeAxisArray(Ireco, acqData)
+  return makeImage(Ireco, acqData)
 end
 
 """
@@ -162,7 +162,7 @@ function reconstruction_multiEcho(acqData::AcquisitionData{T}
     Ireco_ = reshape(Ireco, reconSize[1], reconSize[2], reconSize[3], numContr, numChan,numRep)
   end
 
-  return makeAxisArray(Ireco_, acqData)
+  return makeImage(Ireco_, acqData)
 end
 
 """
@@ -252,7 +252,7 @@ function reconstruction_multiCoil(acqData::AcquisitionData{T}
   end
   Ireco_ = reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, 1,numRep)
 
-  return makeAxisArray(Ireco_, acqData)
+  return makeImage(Ireco_, acqData)
 end
 
 
@@ -344,7 +344,7 @@ function reconstruction_multiCoilMultiEcho(acqData::AcquisitionData{T}
     Ireco_ = reshape(Ireco, reconSize[1], reconSize[2], reconSize[3], numContr, 1, numRep)
   end
 
-  return makeAxisArray(Ireco_, acqData)
+  return makeImage(Ireco_, acqData)
 end
 
 
@@ -434,5 +434,5 @@ function reconstruction_multiCoilMultiEcho_subspace(acqData::AcquisitionData{T}
     Ireco_ = reshape(Ireco, reconSize[1], reconSize[2], reconSize[3], numBasis, 1, numRep)
   end
 
-  return makeAxisArray(Ireco_, acqData)
+  return makeImage(Ireco_, acqData)
 end

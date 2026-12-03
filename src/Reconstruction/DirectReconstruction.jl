@@ -56,5 +56,5 @@ function reconstruction_direct(acqData::AcquisitionData{T}
   #   Ireco = reshape(Ireco, reconSize[1], reconSize[2], reconSize[3], numContr, numChan)
   # end
 
-  return makeAxisArray(Ireco, acqData)
+  return makeImage(Ireco, acqData)
 end

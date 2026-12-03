@@ -22,14 +22,10 @@ function applySubspace(I::AbstractArray{Complex{T},6}, basis::AbstractMatrix{Com
   return I2
 end
 
-function applySubspace(I::AxisArray{Complex{T},6}, basis::AbstractMatrix{Complex{T}}) where {T}
-  axesVec = AxisArrays.axes(I)
-  I2 = applySubspace(I.data,basis)
-
-  I2 = AxisArray(I2,
-  axesVec[1:3]...,
-  Axis{:echos}(1:size(I2,4)),
-  axesVec[5:6]...)
-
-  return I2
+function applySubspace(I::TomoImages.AbstractTomoImage{Complex{T},6}, basis::AbstractMatrix{Complex{T}}) where {T}
+  I2 = applySubspace(parent(I), basis)
+  d = TomoImages.dims(I)
+  k = keys(d)
+  dims = NamedTuple{(k[1], k[2], k[3], :echo, k[5], k[6])}((d[1], d[2], d[3], Base.OneTo(size(I2, 4)), d[5], d[6]))
+  return TomoImages.TomoImage(I2, TomoImages.geometry(I); dims, meta=TomoImages.meta(I))
 end
