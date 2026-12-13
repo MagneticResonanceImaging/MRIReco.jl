@@ -24,8 +24,9 @@ end
 
 function applySubspace(I::Tomograms.AbstractTomogram{Complex{T},6}, basis::AbstractMatrix{Complex{T}}) where {T}
   I2 = applySubspace(parent(I), basis)
-  d = Tomograms.dims(I)
-  k = keys(d)
-  dims = NamedTuple{(k[1], k[2], k[3], :echo, k[5], k[6])}((d[1], d[2], d[3], Base.OneTo(size(I2, 4)), d[5], d[6]))
-  return Tomograms.Tomogram(I2, Tomograms.geometry(I); dims, meta=Tomograms.meta(I))
+  # the coefficient dimension (4) becomes the echo dimension; the others keep their names and axes
+  k = Tomograms.dims(I)
+  ax = ntuple(d -> d == 4 ? Base.OneTo(size(I2, 4)) : Tomograms.axis(I, d), 6)
+  axes = NamedTuple{(k[1], k[2], k[3], :echo, k[5], k[6])}(ax)
+  return Tomograms.Tomogram(I2, Tomograms.geometry(I); axes, meta=Tomograms.meta(I))
 end

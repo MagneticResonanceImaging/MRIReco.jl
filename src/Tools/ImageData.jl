@@ -13,9 +13,9 @@ function makeImage(I::AbstractArray{Complex{T},6}, acqData::AcquisitionData{T}) 
   TE = [Float64(echoTime(trajectory(acqData, c))) for c in 1:numContrasts(acqData)]
   echo = length(TE) == size(I, 4) && all(>(0), TE) && all(>(0), diff(TE)) ? Tomograms.NumericAxis(1000 .* TE; unit="ms") :
          Base.OneTo(size(I, 4))
-  dims = (x=Tomograms.GridAxis(1), y=Tomograms.GridAxis(2), z=Tomograms.GridAxis(3), echo=echo,
+  axes = (x=Tomograms.GridAxis(1), y=Tomograms.GridAxis(2), z=Tomograms.GridAxis(3), echo=echo,
           coil=Base.OneTo(size(I, 5)), repetition=Base.OneTo(size(I, 6)))
-  return Tomograms.Tomogram(I, geom; dims)
+  return Tomograms.Tomogram(I, geom; axes)
 end
 
 """

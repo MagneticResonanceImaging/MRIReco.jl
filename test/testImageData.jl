@@ -73,14 +73,14 @@ using Tomograms: Tomograms, LPS, DefaultSpace, geometry, spacing, voxelsize, spa
     trs = [MRIBase.CartesianTrajectory(Float64, n, n; TE=te) for te in (0.01, 0.02, 0.03)]
     kdata = [ones(ComplexF64, n * n, 2) for e in 1:3, sl in 1:1, rep in 1:2]
     img = direct(AcquisitionData(trs, kdata; encodingSize=(n, n)), (n, n))
-    @test keys(Tomograms.dims(img)) == (:x, :y, :z, :echo, :coil, :repetition)
-    @test Tomograms.dims(img).echo ≈ [10.0, 20.0, 30.0] && Tomograms.unit(Tomograms.dims(img).echo) == "ms"
-    @test Tomograms.dims(img).coil == 1:2 && Tomograms.dims(img).repetition == 1:2
+    @test Tomograms.dims(img) == (:x, :y, :z, :echo, :coil, :repetition)
+    @test Tomograms.axis(img, :echo) ≈ [10.0, 20.0, 30.0] && Tomograms.unit(Tomograms.axis(img, :echo)) == "ms"
+    @test Tomograms.axis(img, :coil) == 1:2 && Tomograms.axis(img, :repetition) == 1:2
     # equal echo times: indices
     trs = [MRIBase.CartesianTrajectory(Float64, n, n) for e in 1:3]
-    @test Tomograms.dims(direct(AcquisitionData(trs, kdata; encodingSize=(n, n)), (n, n))).echo == 1:3
+    @test Tomograms.axis(direct(AcquisitionData(trs, kdata; encodingSize=(n, n)), (n, n)), :echo) == 1:3
     # one echo without an echo time
     kdata1 = [ones(ComplexF64, n * n, 1) for e in 1:1, sl in 1:1, rep in 1:1]
-    @test Tomograms.dims(direct(AcquisitionData(trs[1], kdata1; encodingSize=(n, n)), (n, n))).echo == 1:1
+    @test Tomograms.axis(direct(AcquisitionData(trs[1], kdata1; encodingSize=(n, n)), (n, n)), :echo) == 1:1
   end
 end

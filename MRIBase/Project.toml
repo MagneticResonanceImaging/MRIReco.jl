@@ -13,7 +13,7 @@ Tomograms = "a558cd07-c343-4fc3-8cfc-66b31d775242"
 julia = "1.6"
 AbstractNFFTs = "0.8, 0.9"
 NFFTTools = "0.2.4"
-Tomograms = "0.1"
+Tomograms = "0.2"
 
 [sources]
 Tomograms = {path = "../../Tomograms.jl"}
