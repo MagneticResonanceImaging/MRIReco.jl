@@ -3,7 +3,7 @@
   <desc id="desc">A raw data file is read into a RawAcquisitionData object with MRIFiles and can be written back.
     RawAcquisitionData is converted into AcquisitionData and back. AcquisitionData can also be created by simulation
     with MRISimulation. The function reconstruction of MRIReco takes AcquisitionData and a dictionary of parameters
-    and returns an image as an AxisArray.</desc>
+    and returns an image as a Tomogram.</desc>
   <defs>
     <marker id="head" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="10" markerHeight="10"
             markerUnits="userSpaceOnUse" orient="auto">
@@ -43,7 +43,7 @@
 
   <rect class="data" x="8" y="360" width="220" height="56" rx="8"/>
   <text class="title" x="118" y="381" dy=".35em">image</text>
-  <text class="sub code" x="118" y="400" dy=".35em">AxisArray</text>
+  <text class="sub code" x="118" y="400" dy=".35em">Tomogram</text>
 
   <line class="arrow" x1="118" y1="64" x2="118" y2="96" marker-start="url(#tail)" marker-end="url(#head)"/>
   <line class="arrow" x1="118" y1="152" x2="118" y2="184" marker-start="url(#tail)" marker-end="url(#head)"/>

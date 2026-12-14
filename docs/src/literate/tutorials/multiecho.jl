@@ -92,21 +92,21 @@ showechoes(directImages, "Direct")
 # ## Reconstructing Each Echo on Its Own
 #
 # The reconstruction type `"standard"` handles the contrasts independently of each other. We use it with total variation
-# regularization, whose weight λ is the first argument of `TVRegularization`, and the solver POGM, an accelerated
+# regularization, whose weight λ is the first argument of `TV`, and the solver POGM, an accelerated
 # proximal gradient method. For POGM, `:rho` is the step size. Values close to 1 would also work here, but the joint
 # reconstruction below gives more stable results with small steps, so we set it to 0.05 and use more iterations.
 # As in [Iterative Reconstruction](@ref iterative-reconstruction), we also scale λ with
 # `MeasurementBasedNormalization`, which with POGM uses the back-projected data, here of each echo separately. The
 # regularization reduces the stripes, but also smooths fine structures:
 
-totalVariation = TVRegularization(0.01, shape = (96, 96))
+totalVariation = TV(0.01; dims = (:x, :y))
 
 params = Dict{Symbol, Any}()
 params[:reco] = "standard"
 params[:reconSize] = (96, 96)
 params[:solver] = POGM
 params[:rho] = 0.05
-params[:reg] = totalVariation
+params[:penalties] = [totalVariation]
 params[:normalizeReg] = MeasurementBasedNormalization()
 params[:iterations] = 200
 separateImages = echoStack(reconstruction(acqDataSub, params))
@@ -130,11 +130,11 @@ showechoes(separateImages, "Separate")
 # artifacts that differ from echo to echo raise the smaller singular values. The regularization therefore penalizes the
 # sum of the singular values in every block, with a weight set by λ. We use blocks of $8 \times 8$ voxels, like the
 # final blocks of Zhang et al. As with their changing partition of the images, the random shift of the blocks in every
-# iteration, which `LLRRegularization` applies by default, avoids a block pattern in the result. It also lets the result
+# iteration, which `LLR` applies by default, avoids a block pattern in the result. It also lets the result
 # vary slightly from one reconstruction to the next, less so with small steps:
 
 params[:reco] = "multiEcho"
-params[:reg] = LLRRegularization(0.1, shape = (96, 96), blockSize = (8, 8))
+params[:penalties] = [LLR(0.1; block = (x = 8, y = 8))]
 jointImages = echoStack(reconstruction(acqDataSub, params))
 showechoes(jointImages, "Joint")
 
@@ -143,6 +143,17 @@ showechoes(jointImages, "Joint")
 
 (direct = deviation(directImages), separate = deviation(separateImages),
  joint = deviation(jointImages))
+
+# ## Penalties Along the Echoes
+#
+# The unknown of `"multiEcho"` has the dimensions x, y and echo, and a penalty acts along the dimensions it names. The
+# block of `LLR` above names x and y, so each block contains all echoes. Total variation can also act along the
+# echoes: with `dims = (:x, :y, :echo)`, it penalizes the differences between neighboring voxels and between
+# consecutive echoes of a voxel:
+
+jointTV = echoStack(reconstruction(acqDataSub,
+                                   merge(params, Dict(:penalties => [TV(0.01; dims = (:x, :y, :echo))]))))
+showechoes(jointTV, "Joint TV")
 
 # ## The Role of the Sampling Masks
 #
@@ -160,7 +171,7 @@ showechoes(jointSameMask, "Joint, same mask")
 # artifacts within each image. With one mask for all echoes, they deviate less than the joint reconstruction:
 
 params[:reco] = "standard"
-params[:reg] = totalVariation
+params[:penalties] = [totalVariation]
 separateSameMask = echoStack(reconstruction(acqDataSameMask, params))
 (joint = deviation(jointSameMask), separate = deviation(separateSameMask))
 
@@ -216,8 +227,9 @@ fig
 # - With several coils, `"multiEcho"` reconstructs the echo images of each coil separately.
 #   [Multi-Coil Multi-Echo and Subspace Reconstruction](@ref subspace-reconstruction) reconstructs one image per echo
 #   from all coils with `"multiCoilMultiEcho"` and exploits the same redundancy with a fixed temporal basis.
-# - The [RegularizedLeastSquares.jl documentation](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/)
-#   describes the available solvers and regularization terms.
+# - The documentation of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl) describes the regularization
+#   terms and constraints, and that of
+#   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
 # - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
 #   reference describes [`reconstruction`](@ref) and
 #   [`sample_kspace`](@ref sample_kspace(::AcquisitionData, ::Any, ::AbstractString)).

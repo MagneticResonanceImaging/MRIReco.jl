@@ -1,157 +1,91 @@
 export MultiEchoReconstruction
-export AbstractMultiEchoParameters
 export MultiEchoIterativeParameters
 
-abstract type AbstractMultiEchoParameters <: AbstractIterativeRecoParameters end
-
 """
-    MultiEchoReconstruction{P, C} <: AbstractIterativeMRIRecoAlgorithm
-
-The reconstruction type `"multiEcho"`: an iterative image reconstruction which reconstructs all contrasts jointly.
-Different slices and coil images are reconstructed independently.
-For more than one contrast, with ADMM, the default solver, or with SplitBregman, give every regularization term a
-transform, also the default term used without `:reg`; `"nothing"` is the identity, for example
-`:sparseTrafo => "nothing"` for one term or `:sparseTrafo => ["nothing", "nothing"]` for two.
-
-Its parameter is an [`AbstractIterativeMRIRecoContextParameter`](@ref) that holds
-[`MultiEchoIterativeParameters`](@ref); its stored plan uses a [`ThreadedIterativeMRIRecoContextParameter`](@ref).
-"""
-@reconstruction mutable struct MultiEchoReconstruction{P<:AbstractMultiEchoParameters, C <: AbstractIterativeMRIRecoContextParameter{P}} <: AbstractIterativeMRIRecoAlgorithm
-  @parameter parameter::C
-end
-
-function (weighting::AbstractMRIRecoWeightingParameters)(algo::MultiEchoReconstruction)
-  weights = weighting(AbstractIterativeMRIRecoAlgorithm)
-  return vcat(weights...)
-end
-
-
-function (sparsity::AbstractSparsityParameters)(algo::MultiEchoReconstruction, numTerms::Int64)
-  trafos = sparsity(AbstractIterativeMRIRecoAlgorithm, numTerms)
-  acqData = ctx_acqData()
-  numContr = numContrasts(acqData)
-  
-  result = []
-  for trafo in trafos
-    if isnothing(trafo)
-      push!(result, nothing)
-    else
-      push!(result, DiagOp(repeat([trafo], numContr)...))
-    end
-  end
-  return result
-end
-
-function (ep::EncodingParameters)(::MultiEchoReconstruction, slice::Int)
-  acqData = ctx_acqData()
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  
-  encParams = buildEncodingParams(ep, S)
-  return encodingOp_multiEcho(acqData, reconSize; slice=slice, encParams...)
-end
-
-
-"""
-    MultiEchoIterativeParameters{E, W, S} <: AbstractMultiEchoParameters
+    MultiEchoIterativeParameters <: AbstractIterativeRecoParameters
 
 Parameters of the iterative reconstruction [`MultiEchoReconstruction`](@ref).
 
 # Fields
-- `encodingParams::E` - Encoding operator parameters
-- `weightingParams::W` - Sampling weighting parameters
-- `solverParams::S` - Least squares solver parameters
+- `reconSize` - Size of the image (default: `nothing`, the encoding size)
+- `arrayType` - Array type of the reconstruction (default: `Array`)
+- `scheduler` - Scheduler of the subproblems that run in parallel, see [`AbstractIterativeRecoParameters`](@ref)
+  (default: `nothing`)
+- `encodingParams` - Encoding operator parameters
+- `weightingParams` - Sampling weighting parameters
+- `solverParams` - Least squares solver parameters
 
 # Callable Interface
+    (params::MultiEchoIterativeParameters)(algo, acqData, layout, reconSize) -> (xdomain, subproblems)
 
-    # Allocation - allocates output array and returns iteration indices and weights
-    (params::MultiEchoIterativeParameters)(algo, reconSize) -> (Ireco, indices, weights)
-
-    # Loop body - called per index with weights and output array
-    (params::MultiEchoIterativeParameters)(algo, Ireco, index, weights)
-
-    # Finalization - reshapes and wraps result
-    (params::MultiEchoIterativeParameters)(algo, Ireco) -> AxisArray
+The data of each coil, slice and repetition is a subproblem of its own, with the images of all echoes as unknown.
 """
 @parameter struct MultiEchoIterativeParameters{
+    RS <: Union{Nothing, NTuple{D, Int64} where D},
+    AT <: AbstractArray,
+    SC <: Union{Nothing, Symbol, OhMyThreads.Scheduler},
     E <: AbstractMRIRecoEncodingParameters,
     W <: AbstractMRIRecoWeightingParameters,
     S <: LeastSquaresSolverParameter
-} <: AbstractMultiEchoParameters
+} <: AbstractIterativeRecoParameters
+  reconSize::RS = nothing
+  arrayType::Type{AT} = Array
+  scheduler::SC = nothing
   encodingParams::E
   weightingParams::W
   solverParams::S
 end
 
-function (params::MultiEchoIterativeParameters)(
-  algo::MultiEchoReconstruction, 
-  reconSize::NTuple{D, Int64}
-) where D
-  acqData = ctx_acqData()
-  T = real(eltype(ctx_storageType()))
-  
-  numContr = numContrasts(acqData)
-  numChan = numChannels(acqData)
-  numSl = numSlices(acqData)
-  numRep = numRepetitions(acqData)
-  
-  Ireco = zeros(Complex{T}, prod(reconSize) * numContr, numChan, numSl, numRep)
-  indices = CartesianIndices((numRep, numSl))
-  
-  weights = params.weightingParams(algo)
-  
-  return (Ireco, indices, weights)
+"""
+    MultiEchoReconstruction{P} <: AbstractIterativeMRIRecoAlgorithm
+
+The reconstruction type `"multiEcho"`: an iterative image reconstruction which reconstructs all contrasts jointly.
+Different slices and coil images are reconstructed independently. Its parameter is a
+[`MultiEchoIterativeParameters`](@ref).
+"""
+@reconstruction mutable struct MultiEchoReconstruction{P <: MultiEchoIterativeParameters} <: AbstractIterativeMRIRecoAlgorithm
+  @parameter parameter::P
 end
 
-function (params::MultiEchoIterativeParameters)(
-  algo::MultiEchoReconstruction, 
-  Ireco::Array{Complex{T}, 4},
-  index::CartesianIndex{2}, 
-  weights::AbstractVector
-) where T
-  reconSize = ctx_reconSize()
-  acqData = ctx_acqData()
-  arrayType = ctx_arrayType()
-  
-  l, i = index[1], index[2]  # rep, slice
-  
+numimages(::MultiEchoReconstruction, acqData::AcquisitionData) = numContrasts(acqData)
+
+(ep::EncodingParameters)(::MultiEchoReconstruction, acqData::AcquisitionData, reconSize::NTuple, slice::Int, S) =
+  encodingOp_multiEcho(acqData, reconSize; slice, buildEncodingParams(ep, S)...)
+
+# one operator for all contrasts per slice
+(ep::CustomEncodingParameters)(::MultiEchoReconstruction, acqData, reconSize, slice::Int, S, args...) =
+  ep.encodingOps[slice]
+
+function (params::MultiEchoIterativeParameters)(algo::MultiEchoReconstruction, acqData::AcquisitionData,
+                                                ::MultiSlice, reconSize::NTuple)
   numChan = numChannels(acqData)
-  
-  F = params.encodingParams(algo, i)
-  
-  W = WeightingOp(Complex{T}; weights=weights)
-  
-  for j in 1:numChan
-    kdata = arrayType(multiEchoData(acqData, j, i, rep=l)) .* weights
-    EFull = ProdOp(W, F)
-    EFullᴴEFull = normalOperator(EFull; normalOpParams(arrayType)...)
-    
-    I = params.solverParams(algo, kdata, EFull, EFullᴴEFull)
-    
-    Ireco[:, j, i, l] = Array(I)
+  # the data of a coil hold the samples of all echoes, echo after echo
+  weights = reduce(vcat, params.weightingParams(acqData, reconSize))
+  subproblems = @separable begin
+    @separate repetition in 1:numRepetitions(acqData)
+    @separate z in 1:numSlices(acqData)
+    S = @storage
+    w = tostorage(S, weights)
+    E = ProdOp(WeightingOp(eltype(S); weights = w), params.encodingParams(algo, acqData, reconSize, z, S))
+    @separate coil in 1:numChan
+    b = tostorage(S, multiEchoData(acqData, coil, z; rep = repetition)) .* w
+    DataTerm(A = E, AHA = normalOperator(E; normalOpParams(S)...), b = b)
   end
+  return iterativeDomain(acqData, reconSize; coils = numChan), subproblems
 end
 
-function (params::MultiEchoIterativeParameters)(
-  algo::MultiEchoReconstruction, 
-  Ireco::Array{Complex{T}, 4}
-) where T
-  acqData = ctx_acqData()
-  reconSize = ctx_reconSize()
-  
-  numSl = numSlices(acqData)
-  numContr = numContrasts(acqData)
+function (params::MultiEchoIterativeParameters)(algo::MultiEchoReconstruction, acqData::AcquisitionData,
+                                                ::Volume, reconSize::NTuple)
   numChan = numChannels(acqData)
-  numRep = numRepetitions(acqData)
-  
-  encDims = ndims(trajectory(acqData))
-  
-  if encDims == 2
-    Ireco_ = reshape(Ireco, reconSize[1], reconSize[2], numContr, numChan, numSl, numRep)
-    Ireco_ = permutedims(Ireco_, [1, 2, 5, 3, 4, 6])
-  else
-    Ireco_ = reshape(Ireco, reconSize[1], reconSize[2], reconSize[3], numContr, numChan, numRep)
+  weights = reduce(vcat, params.weightingParams(acqData, reconSize))
+  subproblems = @separable begin
+    @separate repetition in 1:numRepetitions(acqData)
+    S = @storage
+    w = tostorage(S, weights)
+    E = ProdOp(WeightingOp(eltype(S); weights = w), params.encodingParams(algo, acqData, reconSize, 1, S))
+    @separate coil in 1:numChan
+    b = tostorage(S, multiEchoData(acqData, coil, 1; rep = repetition)) .* w
+    DataTerm(A = E, AHA = normalOperator(E; normalOpParams(S)...), b = b)
   end
-  
-  return makeImage(Ireco_, acqData)
+  return iterativeDomain(acqData, reconSize; coils = numChan), subproblems
 end

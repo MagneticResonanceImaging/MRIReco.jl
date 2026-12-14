@@ -121,7 +121,7 @@ params[:reco] = "multiCoilMultiEcho"
 params[:reconSize] = (96, 128)
 params[:senseMaps] = sensitivities
 params[:solver] = CGNR
-params[:reg] = L2Regularization(1e-3)
+params[:penalties] = [L2(1e-3)]
 params[:normalizeReg] = MeasurementBasedNormalization()
 params[:iterations] = 10
 result = reconstruction(acqData, params)
@@ -200,13 +200,13 @@ showecho([withoutBasis, withBasis], ["Without basis", "With basis"])
 
 params[:solver] = POGM
 params[:rho] = 0.05
-params[:reg] = LLRRegularization(1.0, shape = (96, 128), blockSize = (8, 8))
+params[:penalties] = [LLR(1.0; block = (x = 8, y = 8))]
 params[:iterations] = 100
 regularizedWithBasis = echoStack(applySubspace(reconstruction(acqData, params), basis))
 
 params[:reco] = "multiCoilMultiEcho"
 delete!(params, :basis)
-params[:reg] = LLRRegularization(2.0, shape = (96, 128), blockSize = (8, 8))
+params[:penalties] = [LLR(2.0; block = (x = 8, y = 8))]
 regularizedWithoutBasis = echoStack(reconstruction(acqData, params))
 showecho([regularizedWithoutBasis, regularizedWithBasis],
          ["LLR, without basis", "LLR, with basis"])
@@ -250,7 +250,8 @@ fig
 #   regularization.
 # - [Multi-Echo Reconstruction](@ref multiecho-reconstruction) explains the locally low-rank regularization and the role
 #   of the sampling masks.
-# - The [RegularizedLeastSquares.jl documentation](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/)
-#   describes the available solvers and regularization terms.
+# - The documentation of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl) describes the regularization
+#   terms and constraints, and that of
+#   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
 # - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
 #   reference describes [`reconstruction`](@ref) and [`applySubspace`](@ref).

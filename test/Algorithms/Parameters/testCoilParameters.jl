@@ -50,46 +50,42 @@ function testCoilParameters(arrayType=Array, T=Float64)
       shape = encodingSize(acqData)
       numChan = numChannels(acqData)
 
-      ctx = MRIRecoContext(acqData, arrayType)
+      @testset "With senseMaps only" begin
+        smaps = rand(Complex{T}, shape[1], shape[2], 1, numChan)
+        cp = CoilParameters(; senseMaps = smaps)
+        L_inv, senseMapsUnCorr = cp(acqData, arrayType)
 
-      with(MRIRECO_CONTEXT => ctx) do
-        @testset "With senseMaps only" begin
-          smaps = rand(Complex{T}, shape[1], shape[2], 1, numChan)
-          cp = CoilParameters(; senseMaps = smaps)
-          L_inv, senseMapsUnCorr = cp(AbstractIterativeMRIRecoAlgorithm)
+        @test isnothing(L_inv)
+        @test isapprox(senseMapsUnCorr, arrayType(smaps))
+        @test senseMapsUnCorr isa arrayType
+      end
 
-          @test isnothing(L_inv)
-          @test isapprox(senseMapsUnCorr, arrayType(smaps))
-          @test senseMapsUnCorr isa arrayType
-        end
+      @testset "With noiseData only - creates decorrelation" begin
+        ndata = rand(Complex{T}, 100, numChan)
 
-        @testset "With noiseData only - creates decorrelation" begin
-          ndata = rand(Complex{T}, 100, numChan)
+        cp = CoilParameters(; noiseData=ndata)
+        L_inv, senseMapsUnCorr = cp(acqData, arrayType)
 
-          cp = CoilParameters(; noiseData=ndata)
-          L_inv, senseMapsUnCorr = cp(AbstractIterativeMRIRecoAlgorithm)
+        @test L_inv !== nothing
+        @test isempty(senseMapsUnCorr)
 
-          @test L_inv !== nothing
-          @test isempty(senseMapsUnCorr)
+        # L_inv should be lower triangular
+        @test L_inv isa LowerTriangular
+      end
 
-          # L_inv should be lower triangular
-          @test L_inv isa LowerTriangular
-        end
+      @testset "With both senseMaps and noiseData - decorrelates" begin
+        smaps = rand(Complex{T}, shape[1], shape[2], 1, numChan)
 
-        @testset "With both senseMaps and noiseData - decorrelates" begin
-          smaps = rand(Complex{T}, shape[1], shape[2], 1, numChan)
+        # Create noise samples
+        ndata = rand(Complex{T}, 100, numChan)
 
-          # Create noise samples
-          ndata = rand(Complex{T}, 100, numChan)
+        cp = CoilParameters(smaps, ndata)
+        L_inv, senseMapsUnCorr = cp(acqData, arrayType)
 
-          cp = CoilParameters(smaps, ndata)
-          L_inv, senseMapsUnCorr = cp(AbstractIterativeMRIRecoAlgorithm)
-
-          @test L_inv !== nothing
-          @test !isempty(senseMapsUnCorr)
-          @test size(senseMapsUnCorr) == size(smaps)
-          @test senseMapsUnCorr isa arrayType
-        end
+        @test L_inv !== nothing
+        @test !isempty(senseMapsUnCorr)
+        @test size(senseMapsUnCorr) == size(smaps)
+        @test senseMapsUnCorr isa arrayType
       end
     end
   end

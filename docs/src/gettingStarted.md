@@ -9,7 +9,7 @@ using Pkg
 Pkg.add("MRIReco")
 ```
 
-`using MRIReco` also loads MRIBase, MRIOperators, [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/), which provides the solvers, and [AbstractImageReconstruction.jl](https://juliaimagerecon.github.io/AbstractImageReconstruction.jl/dev/), which provides the functions for reconstruction plans. The other packages are installed in the same way when you need them, for example `Pkg.add("MRIFiles")` to read raw data files. The examples in this documentation also use [CairoMakie](https://docs.makie.org/stable/) for plots and [ImageUtils](https://github.com/IBIResearch/ImageUtils.jl) for test images.
+`using MRIReco` also loads MRIBase, MRIOperators and three packages that MRIReco.jl shares with other tomographic imaging modalities: [Tomograph.jl](https://JuliaImageRecon.github.io/Tomograph.jl/dev), which states a reconstruction as an inverse problem, provides its penalties, such as `L2` and `TV`, and solves it, [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/), which provides the solvers that Tomograph.jl uses, and [AbstractImageReconstruction.jl](https://juliaimagerecon.github.io/AbstractImageReconstruction.jl/dev/), which provides the functions for reconstruction plans. The other packages are installed in the same way when you need them, for example `Pkg.add("MRIFiles")` to read raw data files. The examples in this documentation also use [CairoMakie](https://docs.makie.org/stable/) for plots and [ImageUtils](https://github.com/IBIResearch/ImageUtils.jl) for test images.
 
 ### Development Version
 

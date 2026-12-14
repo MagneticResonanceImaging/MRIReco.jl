@@ -60,6 +60,7 @@ makedocs(
                 "Run a Reconstruction on the GPU" => "generated/howto/gpu.md",
                 "Use a Custom Sparsifying Transform" => "generated/howto/custom_transform.md",
                 "Use a Plug-and-Play Prior" => "generated/howto/plug_and_play.md",
+                "Add an Iterative Reconstruction Type" => "generated/howto/own_reconstruction.md",
             ],
             "Contribute to MRIReco.jl" => "contributing.md",
         ],
@@ -68,6 +69,7 @@ makedocs(
             "Data Model" => "generated/explanations/data_model.md",
             "Signal Model and Encoding Operators" => "explanations/signal_model.md",
             "Reconstruction as an Inverse Problem" => "explanations/inverse_problem.md",
+            "Parallel Execution" => "explanations/parallel.md",
             "GPU Acceleration" => "explanations/gpu.md",
         ],
         "Reference" => [

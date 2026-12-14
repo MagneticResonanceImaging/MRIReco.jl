@@ -3,8 +3,8 @@
   @parameter parameter::EmptyForTests
 end
 
-include("testMRIRecoContext.jl")
 include("Parameters/testParameters.jl")
-include("testIterativeContextParameters.jl")
+include("testIterativeParameters.jl")
 include("testDictInterface.jl")
+include("testRegressions.jl")
 #include("testPlanReconstructions.jl")

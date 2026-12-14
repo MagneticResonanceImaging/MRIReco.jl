@@ -1,136 +1,100 @@
 export MultiCoilReconstruction
-
-export AbstractMultiCoilParameters
 export MultiCoilIterativeParameters
 
-abstract type AbstractMultiCoilParameters <: AbstractIterativeRecoParameters end
-
 """
-    MultiCoilReconstruction{P, C} <: AbstractIterativeMRIRecoAlgorithm
-
-The reconstruction type `"multiCoil"`: a SENSE-type iterative image reconstruction. Different slices and contrasts
-are reconstructed independently.
-
-Its parameter is an [`AbstractIterativeMRIRecoContextParameter`](@ref) that holds
-[`MultiCoilIterativeParameters`](@ref); its stored plan uses a [`ThreadedIterativeMRIRecoContextParameter`](@ref).
-"""
-@reconstruction mutable struct MultiCoilReconstruction{P<:AbstractMultiCoilParameters, C <: AbstractIterativeMRIRecoContextParameter{P}} <: AbstractIterativeMRIRecoAlgorithm
-  @parameter parameter::C
-end
-
-function (ep::EncodingParameters)(::Type{<:MultiCoilReconstruction}, slice::Int, decorrelatedSenseMaps)
-  acqData = ctx_acqData()
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  
-  encParams = buildEncodingParams(ep, S)
-  return encodingOps_parallel(acqData, reconSize, decorrelatedSenseMaps; slice=slice, encParams...)
-end
-
-
-"""
-    MultiCoilIterativeParameters{E, W, S, C} <: AbstractMultiCoilParameters
+    MultiCoilIterativeParameters <: AbstractIterativeRecoParameters
 
 Parameters of the SENSE-type iterative reconstructions [`MultiCoilReconstruction`](@ref),
 [`MultiCoilMultiEchoReconstruction`](@ref) and [`MultiCoilMultiEchoSubspaceReconstruction`](@ref).
 
 # Fields
-- `encodingParams::E` - Encoding operator parameters
-- `weightingParams::W` - Sampling weighting parameters
-- `solverParams::S` - Least squares solver parameters
-- `coilParams::C` - Coil sensitivity and noise decorrelation parameters
+- `reconSize` - Size of the image (default: `nothing`, the encoding size)
+- `arrayType` - Array type of the reconstruction (default: `Array`)
+- `scheduler` - Scheduler of the subproblems that run in parallel, see [`AbstractIterativeRecoParameters`](@ref)
+  (default: `nothing`)
+- `encodingParams` - Encoding operator parameters
+- `weightingParams` - Sampling weighting parameters
+- `solverParams` - Least squares solver parameters
+- `coilParams` - Coil sensitivity and noise decorrelation parameters
 
 # Callable Interface
+    (params::MultiCoilIterativeParameters)(algo, acqData, layout, reconSize) -> (xdomain, subproblems)
+    (params::MultiCoilIterativeParameters)(algo, acqData, image) -> image
 
-    # Allocation - allocates output array and returns iteration indices, weights, and coil data
-    (params::MultiCoilIterativeParameters)(algo, reconSize) -> (Ireco, indices, weights, decorrelatedSenseMaps, L_inv)
-
-    # Loop body - called per index with weights and output array
-    (params::MultiCoilIterativeParameters)(algo, Ireco, index, weights, decorrelatedSenseMaps, L_inv)
-
-    # Finalization - reshapes and wraps result
-    (params::MultiCoilIterativeParameters)(algo, Ireco) -> AxisArray
+The algorithm decides how the data separates; see [`MultiCoilReconstruction`](@ref),
+[`MultiCoilMultiEchoReconstruction`](@ref) and [`MultiCoilMultiEchoSubspaceReconstruction`](@ref).
 """
 @parameter struct MultiCoilIterativeParameters{
+    RS <: Union{Nothing, NTuple{D, Int64} where D},
+    AT <: AbstractArray,
+    SC <: Union{Nothing, Symbol, OhMyThreads.Scheduler},
     E <: AbstractMRIRecoEncodingParameters,
     W <: AbstractMRIRecoWeightingParameters,
     S <: LeastSquaresSolverParameter,
     C <: AbstractCoilParameters
-} <: AbstractMultiCoilParameters
+} <: AbstractIterativeRecoParameters
+  reconSize::RS = nothing
+  arrayType::Type{AT} = Array
+  scheduler::SC = nothing
   encodingParams::E
   weightingParams::W
   solverParams::S
   coilParams::C
 end
 
-function (params::MultiCoilIterativeParameters)(
-  algo::MultiCoilReconstruction, 
-  reconSize::NTuple{D, Int64}
-) where D
-  acqData = ctx_acqData()
-  T = real(eltype(ctx_storageType()))
-  
-  numContr = numContrasts(acqData)
-  numSl = numSlices(acqData)
-  numRep = numRepetitions(acqData)
-  
-  Ireco = zeros(Complex{T}, prod(reconSize), numSl, numContr, numRep)
-  indices = CartesianIndices((numRep, numSl, numContr))
-  
-  L_inv, decorrelatedSenseMaps = params.coilParams(algo)
-  weights = params.weightingParams(algo)
-  
-  return (Ireco, indices, weights, decorrelatedSenseMaps, L_inv)
+"""
+    MultiCoilReconstruction{P} <: AbstractIterativeMRIRecoAlgorithm
+
+The reconstruction type `"multiCoil"`: a SENSE-type iterative image reconstruction. Different slices and contrasts
+are reconstructed independently. Its parameter is a [`MultiCoilIterativeParameters`](@ref).
+"""
+@reconstruction mutable struct MultiCoilReconstruction{P <: MultiCoilIterativeParameters} <: AbstractIterativeMRIRecoAlgorithm
+  @parameter parameter::P
 end
 
-function (params::MultiCoilIterativeParameters)(
-  algo::MultiCoilReconstruction,
-  Ireco::Array{Complex{T}, 4},
-  index::CartesianIndex{3}, 
-  weights::AbstractVector,
-  decorrelatedSenseMaps,
-  L_inv
-) where T
-  reconSize = ctx_reconSize()
-  acqData = ctx_acqData()
-  arrayType = ctx_arrayType()
-  
-  l, k, j = index[1], index[2], index[3]  # rep, slice, contrast
-  
+(ep::EncodingParameters)(::MultiCoilReconstruction, acqData::AcquisitionData, reconSize::NTuple, slice::Int, S,
+                         senseMaps) =
+  encodingOps_parallel(acqData, reconSize, senseMaps; slice, buildEncodingParams(ep, S)...)
+
+function (params::MultiCoilIterativeParameters)(algo::MultiCoilReconstruction, acqData::AcquisitionData,
+                                                layout::MultiSlice, reconSize::NTuple)
   numChan = numChannels(acqData)
-  
-  E = params.encodingParams(algo, k, decorrelatedSenseMaps)
-  
-  W = WeightingOp(Complex{T}; weights=weights[j], rep=numChan)
-  kdata = arrayType(multiCoilData(acqData, j, k, rep=l)) .* repeat(weights[j], numChan)
-  
-  if !isnothing(L_inv)
-    kdata = vec(reshape(kdata, :, numChan) * L_inv')
+  L_inv, senseMaps = params.coilParams(acqData, params.arrayType; layout.red3d)
+  weights = params.weightingParams(acqData, reconSize)
+  subproblems = @separable begin
+    @separate repetition in 1:numRepetitions(acqData)
+    @separate z in 1:numSlices(acqData)
+    S = @storage
+    E = params.encodingParams(algo, acqData, reconSize, z, S, senseMaps)
+    @separate echo in 1:numContrasts(acqData)
+    # the data hold the samples of all coils, coil after coil
+    w = tostorage(S, weights[echo])
+    A = ProdOp(WeightingOp(eltype(S); weights = w, rep = numChan), E[echo])
+    b = decorrelate(tostorage(S, multiCoilData(acqData, echo, z; rep = repetition)) .* repeat(w, numChan), L_inv,
+                    numChan)
+    DataTerm(A = A, AHA = normalOperator(A; normalOpParams(S)...), b = b)
   end
-  
-  EFull = ∘(W, E[j])
-  EFullᴴEFull = normalOperator(EFull; normalOpParams(arrayType)...)
-  
-  I = params.solverParams(algo, kdata, EFull, EFullᴴEFull)
-  
-  if isCircular(trajectory(acqData, j))
-    circularShutter!(reshape(I, reconSize), 1.0)
-  end
-  
-  Ireco[:, k, j, l] = Array(I)
+  return iterativeDomain(acqData, reconSize), subproblems
 end
 
-function (params::MultiCoilIterativeParameters)(
-  algo::MultiCoilReconstruction, 
-  Ireco::Array{Complex{T}, 4}
-) where T
-  acqData = ctx_acqData()
-  reconSize = ctx_reconSize()
-  
-  numSl = numSlices(acqData)
-  numContr = numContrasts(acqData)
-  numRep = numRepetitions(acqData)
-  
-  Ireco_ = reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, 1, numRep)
-  return makeImage(Ireco_, acqData)
+function (params::MultiCoilIterativeParameters)(algo::MultiCoilReconstruction, acqData::AcquisitionData,
+                                                ::Volume, reconSize::NTuple)
+  numChan = numChannels(acqData)
+  L_inv, senseMaps = params.coilParams(acqData, params.arrayType)
+  weights = params.weightingParams(acqData, reconSize)
+  subproblems = @separable begin
+    @separate repetition in 1:numRepetitions(acqData)
+    S = @storage
+    E = params.encodingParams(algo, acqData, reconSize, 1, S, senseMaps)
+    @separate echo in 1:numContrasts(acqData)
+    w = tostorage(S, weights[echo])
+    A = ProdOp(WeightingOp(eltype(S); weights = w, rep = numChan), E[echo])
+    b = decorrelate(tostorage(S, multiCoilData(acqData, echo, 1; rep = repetition)) .* repeat(w, numChan), L_inv,
+                    numChan)
+    DataTerm(A = A, AHA = normalOperator(A; normalOpParams(S)...), b = b)
+  end
+  return iterativeDomain(acqData, reconSize), subproblems
 end
+
+(params::MultiCoilIterativeParameters)(algo::MultiCoilReconstruction, acqData::AcquisitionData,
+                                       image::Tomograms.AbstractTomogram) = shutter!(image, acqData)

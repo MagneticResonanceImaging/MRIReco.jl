@@ -80,7 +80,7 @@ round.(convergence.convMeas[:residual], sigdigits = 2)
 # The result equals that of `reconstruction` with the same parameters:
 
 params = Dict{Symbol, Any}(:reco => "multiCoil", :reconSize => shape, :senseMaps => sensitivities,
-                           :solver => CGNR, :reg => L2Regularization(1e-3),
+                           :solver => CGNR, :penalties => [L2(1e-3)],
                            :normalizeReg => MeasurementBasedNormalization(), :iterations => 10)
 vec(imageCGSENSE) ≈ vec(reconstruction(acqDataSub, params))
 

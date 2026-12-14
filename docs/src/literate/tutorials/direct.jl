@@ -45,8 +45,37 @@ params[:reconSize] = (320, 320)
 coilImages = reconstruction(acqData, params)
 size(coilImages)
 
-# The reconstruction returns one image per coil. The coils are the fifth of the six dimensions: x, y, z, echoes, coils
-# and repetitions. We plot the images with the following function:
+# ## The Image as a Tomogram
+#
+# The reconstruction returns a `Tomogram` of [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl), the
+# image type that MRIReco.jl shares with other tomographic packages, such as those for magnetic particle imaging and
+# computed tomography. A tomogram is an array together with its domain: the names of its dimensions and, for the
+# spatial ones, a grid in physical space, so that every voxel has a position, here in millimeters. It can be used like
+# an array, and indexing keeps the domain. The functions of Tomograms.jl, which `using MRIReco` loads, read the
+# domain:
+
+dims(coilImages)
+
+# Every reconstruction returns these six dimensions: x, y and z, then the echoes, the coils and the repetitions. The
+# direct reconstruction keeps one image per coil, so the coil dimension has length 8. The grid of the spatial
+# dimensions holds the voxel size and the field of view from the data:
+
+voxelsize(geometry(coilImages))
+
+# The voxels are 0.5 mm wide in the slice. Along z, the voxel size is the thickness of the slice, which the file gives
+# as the third entry of its field of view. This slice was taken from a 3D acquisition, so that entry is the extent
+# of the whole volume, 153.6 mm.
+#
+# A tomogram can also carry metadata of your own: `withmeta(coilImages, (subject = "s01",))` returns the image with
+# this metadata, without copying the data, and `meta` reads it back.
+#
+# [Data Model](@ref data-model) describes the dimensions in more detail, and the
+# [documentation of Tomograms.jl](https://JuliaImageRecon.github.io/Tomograms.jl/dev) the image type and its
+# functions.
+#
+# ## Plotting the Coil Images
+#
+# We plot the images with the following function:
 
 function showimages(images, titles; columns = length(images))
     fig = Figure(size = (300 * columns, 310 * cld(length(images), columns)))

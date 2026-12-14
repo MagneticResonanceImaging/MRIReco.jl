@@ -9,14 +9,14 @@ Subtypes define how weights are computed for the reconstruction. The iterative r
 operator and the data by them, so they take the place of the square roots of the density compensation factors.
 
 # Required Callable Interface
-    (wp::AbstractMRIRecoWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
+    (wp::AbstractMRIRecoWeightingParameters)(acqData::AcquisitionData, reconSize::NTuple)
 
-A subtype must implement this method for `Type{<:AbstractMRIRecoAlgorithm}`. [`ctx_acqData`](@ref) and
-[`ctx_reconSize`](@ref) give it the data and the image size of the running reconstruction.
+A subtype must implement this method: the weights of `acqData` for an image of size `reconSize`.
 
 # Returns
-- `Vector{S}` with `S = ctx_storageType()` - One weight vector per contrast with one weight per sample, the same for
-  all coils, complex and in the precision of the data, in the form that [`samplingDensity`](@ref) returns
+- One weight vector per contrast with one weight per sample, the same for all coils, complex and in the precision of
+  the data, in the form that [`samplingDensity`](@ref) returns. The reconstruction moves them to its storage and
+  arranges them for its subproblems.
 """
 abstract type AbstractMRIRecoWeightingParameters <: AbstractMRIRecoParameters end
 
@@ -31,7 +31,7 @@ density compensation weights. This is the default weighting scheme for most
 reconstructions.
 
 # Callable Interface
-    (wp::DensityWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
+    (wp::DensityWeightingParameters)(acqData, reconSize)
 
 # Returns
 - `Vector{Vector{Complex{T}}}` - One weight vector per contrast, from [`samplingDensity`](@ref)
@@ -45,10 +45,10 @@ end
 Weighting parameters that use uniform weights for all k-space samples.
 
 # Description
-For data with one coil, assigns uniform weight `1/sqrt(prod(reconSize))` to each k-space sample.
+Assigns the uniform weight `1/sqrt(prod(reconSize))` to each k-space sample.
 
 # Callable Interface
-    (wp::UniformWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
+    (wp::UniformWeightingParameters)(acqData, reconSize)
 
 # Returns
 - `Vector{Vector{Complex{T}}}` - One weight vector per contrast
@@ -68,11 +68,11 @@ Weighting parameters that use user-provided custom weights.
 - `weights::W` - User-provided weights
 
 # Description
-Allows explicit specification of weighting vectors for data with one coil: a vector of vectors, one per contrast, in
-the form that [`samplingDensity`](@ref) returns.
+Allows explicit specification of weighting vectors: a vector of vectors, one per contrast with one weight per
+sample, the same for all coils, in the form that [`samplingDensity`](@ref) returns.
 
 # Callable Interface
-    (wp::CustomWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
+    (wp::CustomWeightingParameters)(acqData, reconSize)
 
 # Returns
 - The stored `weights` vector
@@ -91,31 +91,16 @@ wp = CustomWeightingParameters(; weights=weights)
   weights::W
 end
 
-function (wp::DensityWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
-  acqData = ctx_acqData()
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  return map(weight -> S(weight), samplingDensity(acqData, reconSize))
+function (wp::DensityWeightingParameters)(acqData::AcquisitionData, reconSize::NTuple)
+  return samplingDensity(acqData, reconSize)
 end
 
-function (wp::UniformWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
-  acqData = ctx_acqData()
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  T = real(eltype(S))
-  
-  numContr = numContrasts(acqData)
-  weights = Vector{eltype(S)}[]
-  for contr in 1:numContr
-    numNodes = length(acqData.kdata[contr])
-    push!(weights, S([one(T)/sqrt(prod(reconSize)) for _ in 1:numNodes]))
-  end
-  return weights
+function (wp::UniformWeightingParameters)(acqData::AcquisitionData{T}, reconSize::NTuple) where T
+  # one weight per sample, without the coils
+  return [fill(Complex{T}(1 / sqrt(prod(reconSize))), size(acqData.kdata[contr], 1)) for contr in 1:numContrasts(acqData)]
 end
 
-function (wp::CustomWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
-  acqData = ctx_acqData()
-  
+function (wp::CustomWeightingParameters)(acqData::AcquisitionData, reconSize::NTuple)
   # Validation: check number of contrasts
   numContr_expected = numContrasts(acqData)
   numContr_provided = length(wp.weights)
@@ -125,7 +110,7 @@ function (wp::CustomWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
   
   # Validation: check number of samples per contrast
   for (i, weight_vec) in enumerate(wp.weights)
-    numSamples_expected = length(acqData.kdata[i])
+    numSamples_expected = size(acqData.kdata[i], 1)
     numSamples_provided = length(weight_vec)
     if numSamples_provided != numSamples_expected
       throw(DimensionMismatch("CustomWeightingParameters: contrast $i expected $numSamples_expected samples, got $numSamples_provided"))

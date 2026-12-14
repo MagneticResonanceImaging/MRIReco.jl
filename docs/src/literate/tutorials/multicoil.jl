@@ -105,7 +105,7 @@ params[:reco] = "multiCoil"
 params[:reconSize] = (320, 320)
 params[:senseMaps] = sensitivities
 params[:solver] = CGNR
-params[:reg] = L2Regularization(1e-3)
+params[:penalties] = [L2(1e-3)]
 params[:normalizeReg] = MeasurementBasedNormalization()
 params[:iterations] = 10
 imageSENSE = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
@@ -122,12 +122,12 @@ showimages([referenceImage, directImage, imageSENSE],
 # sensing exploits this. Because most of the profiles are chosen at random, the undersampling artifacts are spread like
 # noise along the horizontal direction instead of forming shifted copies of the image. An $\ell_1$ regularization of
 # the wavelet coefficients, which penalizes $\lVert \mathbf{\Phi}\mathbf{x} \rVert_1$ with a weight set by λ, favors
-# images with few large coefficients and thereby suppresses these artifacts. With `params[:sparseTrafo] = "Wavelet"`, the
-# $\ell_1$ regularization applies to the wavelet coefficients. As in the knee example of the
+# images with few large coefficients and thereby suppresses these artifacts. With `params[:sparseTrafo] = "Wavelet"`,
+# the $\ell_1$ regularization applies to the wavelet coefficients. As in the knee example of the
 # [MRIReco.jl paper](https://doi.org/10.1002/mrm.28792), we use ADMM with λ = 0.2 and 30 iterations:
 
 params[:solver] = ADMM
-params[:reg] = L1Regularization(0.2)
+params[:penalties] = [L1(0.2)]
 params[:sparseTrafo] = "Wavelet"
 params[:iterations] = 30
 imageWavelet = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
@@ -148,8 +148,9 @@ showimages([image[detail...] for image in images],
 # - [Iterative Reconstruction](@ref iterative-reconstruction) shows how the weight λ changes the result.
 # - [Signal Model and Encoding Operators](@ref signal-model) explains how the coil sensitivities enter the encoding
 #   operator.
-# - The [RegularizedLeastSquares.jl documentation](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/)
-#   describes the available solvers and regularization terms.
+# - The documentation of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl) describes the regularization
+#   terms and constraints, and that of
+#   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
 # - [Estimate Coil Sensitivities with ESPIRiT](@ref estimate-coil-sensitivities) shows how to choose the calibration
 #   region and mask voxels without signal, [Compress Multi-Coil Data](@ref coil-compression) how to reduce the number
 #   of coils, and [Run a Reconstruction on the GPU](@ref gpu-reconstruction) how to move the reconstruction to a GPU.

@@ -29,7 +29,7 @@ using PrecompileTools
       params = Dict{Symbol, Any}()
       params[:reco] = "multiCoil" #"standard"
       params[:reconSize] = (N,N)
-      params[:reg] = L2Regularization(0.0)
+      params[:penalties] = [L2(0.0)]
       params[:iterations] = 2
       params[:solver] = CGNR
       params[:senseMaps] = coilsens

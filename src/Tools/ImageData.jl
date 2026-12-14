@@ -1,21 +1,31 @@
-export imageGeometry
+export imageGeometry, imageDomain
 
 """
     makeImage(I::AbstractArray{Complex{T},6}, acqData::AcquisitionData)
 
-returns the reconstruction `I` as a `Tomograms.Tomogram` with the dimensions `x`, `y`, `z` (the grid of
-[`imageGeometry`](@ref)), `echo`, `coil` and `repetition`. The echo dimension holds the echo times of the
-trajectories in ms if it has one entry per contrast and the echo times are positive (0 is the default of a
-trajectory, not given) and increase; otherwise it, like the coil and the repetition dimensions, holds the indices.
+returns the reconstruction `I` as a `Tomograms.Tomogram` on [`imageDomain`](@ref)`(acqData, size(I))`.
 """
-function makeImage(I::AbstractArray{Complex{T},6}, acqData::AcquisitionData{T}) where {T}
-  geom = imageGeometry(acqData, (size(I, 1), size(I, 2), size(I, 3)))
+makeImage(I::AbstractArray{Complex{T},6}, acqData::AcquisitionData{T}) where {T} =
+  Tomograms.Tomogram(I, imageDomain(acqData, size(I)))
+
+"""
+    imageDomain(acqData::AcquisitionData, sz::NTuple{6,Int}; echotimes = true)
+
+the domain of an image of size `sz` reconstructed from `acqData`, with the dimensions `x`, `y`, `z` (the grid of
+[`imageGeometry`](@ref)), `echo`, `coil` and `repetition`. The echo dimension holds the echo times of the
+trajectories in ms if `echotimes` is true, it has one entry per contrast and the echo times are positive (0 is the
+default of a trajectory, not given) and increase; otherwise it, like the coil and the repetition dimensions, holds the
+indices. An image whose echo dimension holds other images than the contrasts, such as the coefficients of a subspace
+basis, has `echotimes = false`.
+"""
+function imageDomain(acqData::AcquisitionData, sz::NTuple{6,Int}; echotimes::Bool = true)
+  geom = imageGeometry(acqData, sz[1:3])
   TE = [Float64(echoTime(trajectory(acqData, c))) for c in 1:numContrasts(acqData)]
-  echo = length(TE) == size(I, 4) && all(>(0), TE) && all(>(0), diff(TE)) ? Tomograms.NumericAxis(1000 .* TE; unit="ms") :
-         Base.OneTo(size(I, 4))
+  echo = echotimes && length(TE) == sz[4] && all(>(0), TE) && all(>(0), diff(TE)) ? Tomograms.NumericAxis(1000 .* TE; unit="ms") :
+         Base.OneTo(sz[4])
   axes = (x=Tomograms.GridAxis(1), y=Tomograms.GridAxis(2), z=Tomograms.GridAxis(3), echo=echo,
-          coil=Base.OneTo(size(I, 5)), repetition=Base.OneTo(size(I, 6)))
-  return Tomograms.Tomogram(I, geom; axes)
+          coil=Base.OneTo(sz[5]), repetition=Base.OneTo(sz[6]))
+  return Tomograms.ImageDomain(geom; axes)
 end
 
 """
