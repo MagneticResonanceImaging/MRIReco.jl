@@ -6,11 +6,13 @@
 # can serve as the prior, including one without a known cost function such as a trained neural network, with which
 # PnP outperformed compressed sensing in the MRI experiments of
 # [Ahmad et al. (2020)](https://doi.org/10.1109/MSP.2019.2949470).
-# [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) provides the
-# regularization term `PnPRegularization` (see its
-# [how-to](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/generated/howto/plug-and-play/)),
-# which `params[:reg]` takes like any other term. This guide shows how to use a denoiser in `reconstruction` with the
-# knee data, sampling and coil sensitivities of [Multi-Coil Reconstruction](@ref multicoil-reconstruction):
+# The penalty `PlugAndPlay(w, denoiser)` of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), which
+# `params[:penalties]` takes like any other penalty, is such a prior. The solvers of
+# [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) apply it as their
+# term `PnPRegularization` (see its
+# [how-to](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/generated/howto/plug-and-play/)). This
+# guide shows how to use a denoiser in `reconstruction` with the knee data, sampling and coil sensitivities of
+# [Multi-Coil Reconstruction](@ref multicoil-reconstruction):
 
 using MRIReco, MRIFiles, MRISampling, MRICoilSensitivities, CairoMakie
 using Pkg.Artifacts
@@ -27,13 +29,22 @@ nothing #hide
 
 # ## The Denoiser
 #
-# The denoiser is a function of one array. `PnPRegularization` calls it with an array of the size `shape`, separately
-# for the real and the imaginary part of the image, each scaled to the interval [0, 1], and expects a new array of the
-# same size back. It must not change its argument, which is why the denoiser below works on a copy. The array has the
-# precision of the data, here `Float32`. With `ignoreIm = true`, `PnPRegularization` denoises the real part only,
-# which real-valued images need, since the scaling would turn their zero imaginary part into NaN. This guide uses a
-# denoiser that comes with RegularizedLeastSquares.jl and needs no further package, the proximal map of the total
-# variation, whose weight sets how strongly it smooths:
+# The denoiser is a function of one array. `PlugAndPlay` calls it with an array of the shape of the unknown of a
+# subproblem, here 320 × 320 × 1 for x, y and coil (`"multiCoil"` reconstructs a single image from all coils),
+# separately for the real and the imaginary part of the image, each scaled to the interval [0, 1], and expects a new
+# array of the same size back. It must not change its argument, which is why the denoiser below works on a copy. The
+# array has the precision of the data, here `Float32`, and lies on the device of the reconstruction: with
+# `:arrayType` set to a GPU array type, it is a GPU array. With `ignoreIm = true`, `PlugAndPlay` denoises the real part
+# only, which real-valued images need, since the scaling would turn their zero imaginary part into NaN.
+#
+# The subproblems of different slices and repetitions run in parallel tasks (see
+# [Parallel Execution](@ref parallel-execution)), and all of them call the same denoiser. A denoiser that keeps
+# state, such as a neural network with buffers, therefore has to be safe to call from several tasks, or be built for
+# each subproblem by giving the penalties as a function, `params[:penalties] = (S, reconSize) -> [PlugAndPlay(...)]`,
+# or the subproblems run one after another with `params[:scheduler] = :serial`.
+#
+# This guide uses a denoiser that comes with RegularizedLeastSquares.jl and needs no further package, the proximal map
+# of the total variation, whose weight sets how strongly it smooths:
 
 function tvDenoiser(x)
     y = vec(copy(x))
@@ -44,7 +55,7 @@ nothing #hide
 
 # ## Solver Settings
 #
-# The weight of `PnPRegularization`, its first argument, works differently from the weight λ of the other terms. In
+# The weight of `PlugAndPlay`, its first argument, works differently from the weight λ of the other terms. In
 # each iteration, the term replaces its input $\mathbf{v}$ by $\mathbf{v} - w\,(\mathbf{v} - D(\mathbf{v}))$ with the
 # denoiser $D$ and the weight $w$ that the solver passes, which has to lie in [0, 1]. ADMM passes the weight divided
 # by $2\rho$, with the penalty parameter $\rho$ = `params[:rho]`, so a weight of $2\rho$ applies the denoiser fully.
@@ -55,8 +66,8 @@ nothing #hide
 # iterations settle. `params[:vary_rho] = :balance` can also halve $\rho$ and thereby push the passed weight above 1,
 # where it is set to 1 with warnings.
 #
-# `shape` is a vector, so the guide converts the tuple `params[:reconSize]`. The weight must not be scaled with the
-# data, so the guide sets `params[:normalizeReg]` explicitly to its default, `NoNormalization()`:
+# The weight must not be scaled with the data, so the guide sets `params[:normalizeReg]` explicitly to its default,
+# `NoNormalization()`:
 
 params = Dict{Symbol, Any}()
 params[:reco] = "multiCoil"
@@ -66,8 +77,7 @@ params[:solver] = ADMM
 params[:rho] = 0.1
 params[:vary_rho] = :PnP
 params[:normalizeReg] = NoNormalization()
-params[:reg] = PnPRegularization(2 * params[:rho]; model = tvDenoiser,
-                                 shape = collect(params[:reconSize]))
+params[:penalties] = [PlugAndPlay(2 * params[:rho], tvDenoiser)]
 params[:iterations] = 30
 imagePnP = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
 nothing #hide
@@ -89,11 +99,11 @@ paramsCS = Dict{Symbol, Any}(:reco => "multiCoil", :reconSize => (320, 320),
                              :senseMaps => sensitivities,
                              :normalizeReg => MeasurementBasedNormalization())
 paramsCS[:solver] = CGNR
-paramsCS[:reg] = L2Regularization(1e-3)
+paramsCS[:penalties] = [L2(1e-3)]
 paramsCS[:iterations] = 10
 imageSENSE = abs.(reconstruction(acqDataSub, paramsCS)[:, :, 1, 1, 1, 1])
 paramsCS[:solver] = ADMM
-paramsCS[:reg] = L1Regularization(0.2)
+paramsCS[:penalties] = [L1(0.2)]
 paramsCS[:sparseTrafo] = "Wavelet"
 paramsCS[:iterations] = 30
 imageWavelet = abs.(reconstruction(acqDataSub, paramsCS)[:, :, 1, 1, 1, 1])
@@ -121,14 +131,14 @@ fig
 # ## A Trained Network
 #
 # A trained network takes the place of `tvDenoiser` as `model`; $\rho$ and the weight then have to be chosen again
-# for it. Since `PnPRegularization` passes the real and the imaginary part one at a time, a network that takes both
+# for it. Since `PlugAndPlay` passes the real and the imaginary part one at a time, a network that takes both
 # parts together as two channels, as in Ahmad et al. (2020), does not fit it. For a
 # [Flux.jl](https://fluxml.ai/Flux.jl/stable/) model `net` that expects one channel and a batch dimension, the
 # denoiser could be:
 # ```julia
 # denoiser(x) = reshape(net(reshape(x, size(x)..., 1, 1)), size(x))
 # ```
-# If the network was trained on a scaling other than [0, 1], the keyword `input_transform` of `PnPRegularization`
+# If the network was trained on a scaling other than [0, 1], the keyword `input_transform` of `PlugAndPlay`
 # selects it, for example `input_transform = RegularizedLeastSquares.ZTransform` for zero mean and unit standard
 # deviation.
 #
@@ -140,7 +150,7 @@ fig
 #   networks can be made to satisfy.
 # - A denoiser that smooths too little lets the result approach the one of the same solver without regularization.
 # - `MeasurementBasedNormalization`, which the $\ell_1$-wavelet reconstruction above uses, also scales the weight of
-#   `PnPRegularization`, here by about 174. The passed weight is then set to 1 with warnings in every iteration, and
+#   `PlugAndPlay`, here by about 174. The passed weight is then set to 1 with warnings in every iteration, and
 #   the result is worse than without the normalization.
 # - The denoiser, `params[:rho]` and the weight of this guide are chosen for ADMM. With FISTA, the same denoiser
 #   applied fully gives a worse result than CG-SENSE, so they have to be chosen again for another solver.

@@ -22,14 +22,11 @@ function applySubspace(I::AbstractArray{Complex{T},6}, basis::AbstractMatrix{Com
   return I2
 end
 
-function applySubspace(I::AxisArray{Complex{T},6}, basis::AbstractMatrix{Complex{T}}) where {T}
-  axesVec = AxisArrays.axes(I)
-  I2 = applySubspace(I.data,basis)
-
-  I2 = AxisArray(I2,
-  axesVec[1:3]...,
-  Axis{:echos}(1:size(I2,4)),
-  axesVec[5:6]...)
-
-  return I2
+function applySubspace(I::Tomograms.AbstractTomogram{Complex{T},6}, basis::AbstractMatrix{Complex{T}}) where {T}
+  I2 = applySubspace(parent(I), basis)
+  # the coefficient dimension (4) becomes the echo dimension; the others keep their names and axes
+  k = Tomograms.dims(I)
+  ax = ntuple(d -> d == 4 ? Base.OneTo(size(I2, 4)) : Tomograms.axis(I, d), 6)
+  axes = NamedTuple{(k[1], k[2], k[3], :echo, k[5], k[6])}(ax)
+  return Tomograms.Tomogram(I2, Tomograms.geometry(I); axes, meta=Tomograms.meta(I))
 end

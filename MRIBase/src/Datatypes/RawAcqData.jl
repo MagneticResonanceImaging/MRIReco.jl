@@ -308,7 +308,8 @@ function AcquisitionData(f::RawAcquisitionData; estimateProfileCenter::Bool=fals
   acq = AcquisitionData(tr, kdata,
                           idx = subsampleIdx,
                           encodingSize = ntuple(d->f.params["encodedSize"][d], ndims(tr[1])),
-                          fov = Float64.(ntuple(d->f.params["encodedFOV"][d], 3)))
+                          fov = Float64.(ntuple(d->f.params["encodedFOV"][d], 3)),
+                          geometry = acquisitionGeometry(f))
 
   if OffsetBruker
     ROT = [[f.profiles[1].head.read_dir...] [f.profiles[1].head.phase_dir...] [f.profiles[1].head.slice_dir...]]
@@ -332,6 +333,8 @@ function RawAcquisitionData(acqData::AcquisitionData{T,D}) where {T,D}
   tr_name = tr_name in ("Cartesian", "Cartesian3D") ? "cartesian" : tr_name
   params = minimalHeader(ntuple(d -> d <= D ? acqData.encodingSize[d] : 1, 3), T.(acqData.fov),
                          tr_name=tr_name, numChannels=numChannels(acqData))
+  # without a geometry, the headers below hold the identity at isocenter, which does not place the data
+  params["geometrySpace"] = acqData.geometry === nothing ? nothing : acqData.geometry.space
   # acquisition counter
   counter = 1
   # profiles
@@ -377,6 +380,7 @@ function AcquisitionHeader(acqData::AcquisitionData, rep::Int, slice::Int, slice
   isCartesian(tr) ? center_sample=div(numSamples,2) : center_sample=0 # needs to be fixed for partial Fourier,etc
   tr_dims = ndims(tr)
   sample_time_us = acqTimePerProfile(tr)/numSamples*1.e6
+  geom = acqData.geometry
 
   idx = EncodingCounters( kspace_encode_step_1 = prof_tr-1
                         , kspace_encode_step_2 = slice_tr-1
@@ -395,9 +399,10 @@ function AcquisitionHeader(acqData::AcquisitionData, rep::Int, slice::Int, slice
                           , center_sample=Int16(center_sample)
                           , trajectory_dimensions=Int16(tr_dims)
                           , sample_time_us=Float32(sample_time_us)
-                          , read_dir=Float32.((1,0,0))
-                          , phase_dir=Float32.((0,1,0))
-                          , slice_dir=Float32.((0,0,1))
+                          , position=geom === nothing ? Float32.((0,0,0)) : Float32.(geom.positions[slice])
+                          , read_dir=geom === nothing ? Float32.((1,0,0)) : Float32.(geom.read_dir[slice])
+                          , phase_dir=geom === nothing ? Float32.((0,1,0)) : Float32.(geom.phase_dir[slice])
+                          , slice_dir=geom === nothing ? Float32.((0,0,1)) : Float32.(geom.slice_dir[slice])
                           , idx=idx )
 end
 
@@ -484,4 +489,40 @@ function profileIdx(acqData::AcquisitionData, contr::Int)
   numSamp = numSamplingPerProfile(tr)
   numProf = div(length(acqData.subsampleIndices[contr]), numSamp)
   idx = [div(acqData.subsampleIndices[contr][numSamp*(prof-1)+1]-1, numSamp)+1 for prof=1:numProf]
+end
+
+"""
+    acquisitionGeometry(f::RawAcquisitionData)
+
+the [`AcquisitionGeometry`](@ref) of the slices of `f`, from the position and the directions in the header of the
+first profile of each slice that is not a noise measurement, in the order of `sort(unique(slices(f)))`.
+
+The coordinates lie in the space `f.params["geometrySpace"]`, by default `LPS()`, the patient coordinates of MRD
+(ISMRMRD). A reader whose positions follow another convention sets that entry to its space, or to `nothing` if it
+is not known; then and for profiles without directions (all zero) the result is `nothing`. The slice thickness is
+the third entry of `f.params["encodedFOV"]` for two-dimensional data.
+"""
+function acquisitionGeometry(f::RawAcquisitionData)
+  space = get(f.params, "geometrySpace", LPS())
+  space === nothing && return nothing
+  isempty(f.profiles) && return nothing
+  sls = sort(unique(slices(f)))
+  # the first contrast: some readers flip the readout direction with the readout polarity of later echoes
+  contr = minimum(contrasts(f))
+  heads = Vector{AcquisitionHeader}(undef, length(sls))
+  for (j, sl) in enumerate(sls)
+    k = findfirst(p -> p.head.idx.slice + 1 == sl && p.head.idx.contrast + 1 == contr &&
+                       !flag_is_set(p.head, "ACQ_IS_NOISE_MEASUREMENT"), f.profiles)
+    k === nothing && (k = findfirst(p -> p.head.idx.slice + 1 == sl, f.profiles))
+    heads[j] = f.profiles[k].head
+  end
+  all(h -> !iszero(norm(h.read_dir)) && !iszero(norm(h.phase_dir)), heads) || return nothing
+  unit(v) = Float64.(v) ./ norm(Float64.(v))
+  sdir(h) = iszero(norm(h.slice_dir)) ? Tuple(cross(unit(h.read_dir), unit(h.phase_dir))) : unit(h.slice_dir)
+  encSize = get(f.params, "encodedSize", [0, 0, 0])
+  fov = get(f.params, "encodedFOV", [0.0, 0.0, 0.0])
+  twoD = length(encSize) < 3 || encSize[3] <= 1
+  return AcquisitionGeometry(space, [h.position for h in heads], [unit(h.read_dir) for h in heads],
+                             [unit(h.phase_dir) for h in heads], [sdir(h) for h in heads];
+                             slicethickness=twoD && length(fov) >= 3 ? fov[3] : 0.0)
 end

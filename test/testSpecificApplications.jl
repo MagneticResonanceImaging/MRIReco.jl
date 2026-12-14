@@ -120,7 +120,7 @@ function testSubspace(N=32)
     params[:reconSize] = (N,N)
     params[:reco] = "multiCoilMultiEcho"
     #params[:sparseTrafo] = "nothing" #"nothing" #sparse trafo
-    params[:reg] = L2Regularization(1.e-3)
+    params[:penalties] = [L2(1.e-3)]
     params[:iterations] = 1
     params[:solver] = CGNR
     params[:senseMaps] = reshape(coilsens,N,N,1,8)
@@ -150,7 +150,7 @@ function testSubspace(N=32)
     params[:reconSize] = (N,N)
     params[:reco] = "multiCoilMultiEchoSubspace"
     #params[:sparseTrafo] = "nothing" #"nothing" #sparse trafo
-    params[:reg] = L2Regularization(1.e-3)
+    params[:penalties] = [L2(1.e-3)]
     params[:iterations] = 1
     params[:solver] = CGNR
     params[:senseMaps] = reshape(coilsens,N,N,1,8)
@@ -162,7 +162,7 @@ function testSubspace(N=32)
     relError = norm(x_approx - x_approx2)/norm(x_approx)
     @test relError < 5e-3
 
-    params[:reg] = L1Regularization(1.e-3)
+    params[:penalties] = [L1(1.e-3)]
     params[:sparseTrafo] = "Wavelet" #sparse trafo
     params[:solver] = FISTA
     α = reconstruction(acqData,params)

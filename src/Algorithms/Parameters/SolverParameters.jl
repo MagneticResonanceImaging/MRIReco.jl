@@ -1,12 +1,5 @@
 export SolverParameter, SolverParameters, LeastSquaresSolverParameter
 export RegularizationParameters
-export SimpleSparsityParameters, CustomSparsityParameters
-"""
-    AbstractSparsityParameters
-
-Abstract base type for sparsity/transformation operators used in regularized reconstruction.
-"""
-abstract type AbstractSparsityParameters <: AbstractMRIRecoParameters end
 
 """
     SolverParameters <: AbstractMRIRecoParameters
@@ -17,313 +10,211 @@ are configured for iterative reconstruction.
 abstract type SolverParameters <: AbstractMRIRecoParameters end
 
 """
-    SimpleSparsityParameters{S} <: AbstractSparsityParameters
+    RegularizationParameters{P, C, S} <: AbstractImageReconstructionParameters
 
-Parameters specifying sparsifying transforms by name, see [`SparseOp`](@ref).
+The penalties and constraints of an iterative reconstruction, as terms of
+[Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), and the sparsifying transforms of the penalties.
 
 # Fields
-* `sparseTrafo::S` - The transform of the first regularization term (`"Wavelet"`, or `"nothing"` for the
-                     identity) or a vector with one entry per term. With `""` (the default) or `nothing`, no term
-                     has a transform; in a vector, `nothing` or a missing entry leaves that term without one. A term
-                     without a transform applies to the image itself.
+* `penalties::P` - Penalties such as `L2(λ)`, `L1(λ)`, `TV(λ; dims = (:x, :y))` or `Transformed(W, L1(λ))`, as a
+                   vector (default: `[L1(0.0)]`, which does not regularize), or a function `(S, reconSize) -> penalties`
+                   that builds them for each subproblem (see below). A penalty that acts along named dimensions names
+                   those of the unknown of a subproblem: `x` and `y`, `z` for three-dimensional data, and `echo` for
+                   the reconstructions that solve for all echoes or basis functions at once.
+* `constraints::C` - Constraints such as `PositiveProjection()` or `RealProjection()` (default: none)
+* `sparseTrafo::S` - The sparsifying transform of the first penalty, or a vector with one entry per penalty: the
+                     `i`-th penalty becomes `Transformed(W, penalty)` with the `i`-th transform `W`. An entry is
+                     - a name, `"Wavelet"` (see [`SparseOp`](@ref)), built for each image and subproblem;
+                     - a function `(S, reconSize) -> W` that builds the transform of one image of size `reconSize`
+                       on the storage type `S`, called for each image and subproblem like a name;
+                     - for the reconstructions of one image (`"standard"`, `"multiCoil"`), an operator on the image;
+                     - a vector with one of these per image that the reconstruction solves for at once: one per echo
+                       for `"multiEcho"` and `"multiCoilMultiEcho"`, one per basis function for
+                       `"multiCoilMultiEchoSubspace"`, and one for the others. A vector for the first penalty alone
+                       is therefore nested, `[[W1, W2]]`.
+                     With `nothing` (the default), no penalty has a transform; `nothing`, `""`, `"nothing"` or a
+                     missing entry at the end leaves a penalty without one. Penalties that act along named
+                     dimensions (`TV`, `L21`, `LLR`, `PlugAndPlay`) take no transform. For an operator on the whole
+                     unknown of a subproblem, with all echoes or basis functions, give `Transformed(W, L1(λ))` in
+                     `penalties` instead.
+
+# Operators and Parallel Subproblems
+Subproblems that run in parallel (see the `scheduler` of the reconstruction) use the operators and penalties that are
+given as objects as they are, so these have to be safe to use from several tasks at once. Many operators keep
+buffers, `WaveletOp` for example, and are not. For those, give a function that builds them, which is called for each
+subproblem, or run the subproblems one after another with `scheduler = :serial`. Names are built for each subproblem.
+Operators given as objects are used on the device they are on; a function builds them for the storage type `S` of the
+reconstruction, also on a GPU.
 
 # Examples
 ```julia
-SimpleSparsityParameters("Wavelet")               # Wavelet for the first term
-SimpleSparsityParameters(["Wavelet", "nothing"])  # one transform per term
-SimpleSparsityParameters()                        # no transform
+# L1 of the wavelet coefficients
+RegularizationParameters(penalties = [L1(1e-3)], sparseTrafo = "Wavelet")
+
+# L1 of the wavelet coefficients and TV along x and y, nonnegative real values
+RegularizationParameters(penalties = [L1(1e-3), TV(1e-4; dims = (:x, :y))], constraints = [PositiveProjection()],
+                         sparseTrafo = ["Wavelet", nothing])
+
+# a Haar wavelet transform of your own, built for each image and subproblem
+haar(S, reconSize) = WaveletOp(eltype(S); shape = reconSize, wt = wavelet(WT.haar), S)
+RegularizationParameters(penalties = [L1(1e-3)], sparseTrafo = haar)
+
+# a transform of your own for each of the two echoes of a multi-echo reconstruction
+RegularizationParameters(penalties = [L1(1e-3)], sparseTrafo = [[W1, W2]])
+
+# penalties built for each subproblem
+RegularizationParameters(penalties = (S, reconSize) -> [Transformed(DCTOp(eltype(S); shape = reconSize, S), L1(1e-3))])
 ```
 """
-@parameter struct SimpleSparsityParameters{S <: Union{Nothing, String, Vector{<:Union{String, Nothing}}}} <: AbstractSparsityParameters
-  sparseTrafo::S = ""
+@parameter struct RegularizationParameters{P, C <: AbstractVector, S} <: AbstractImageReconstructionParameters
+  penalties::P = [L1(0.0)]
+  constraints::C = []
+  sparseTrafo::S = nothing
 end
 
 """
-    (sparsity::SimpleSparsityParameters)(algo, numTerms::Int64) -> Vector
+    (params::RegularizationParameters)(algo, acqData, reconSize, S) -> penalties
 
-Build the transforms of `numTerms` regularization terms: a [`SparseOp`](@ref) for each name and `nothing` for each
-term without a transform. Reconstructions that solve for all contrasts or basis functions at once repeat each
-transform for every contrast or basis function.
-
-# Note
-- Gets the reconstruction size and the storage type from the [`MRIRecoContext`](@ref) of the reconstruction
+The penalties of the reconstruction, each with its transform from `sparseTrafo` if it has one, built for the storage
+type `S`. A transform acts on one image of size `reconSize`; for a reconstruction that solves for
+`MRIReco.numimages` images at once, it is a block-diagonal operator with one transform per image. Names and functions
+are called for each image; the transforms are checked against the number and the size of the images.
 """
-function (sparsity::SimpleSparsityParameters)(::Type{<:AbstractMRIRecoAlgorithm}, numTerms::Int64)
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  T = eltype(S)
-  sp = sparsity.sparseTrafo
-  
-  # Normalize to vector
-  if isnothing(sp) || isempty(sp)
-    sp_vec = fill(nothing, numTerms)
-  elseif sp isa String
-    sp_vec = [sp]
-  else
-    sp_vec = collect(sp)
-  end
-  
-  # Fill up with nothing to match numTerms
-  if length(sp_vec) < numTerms
-    sp_vec = vcat(sp_vec, fill(nothing, numTerms - length(sp_vec)))
-  end
-  
-  # Build operators: nothing stays nothing, non-nothing strings get converted
-  return [isnothing(s) ? nothing : SparseOp(T, s, reconSize; S = S) for s in sp_vec[1:numTerms]]
+function (params::RegularizationParameters)(algo::AbstractIterativeMRIRecoAlgorithm, acqData::AcquisitionData,
+                                            reconSize::NTuple, S)
+  penalties = buildpenalties(params.penalties, S, reconSize)
+  entries = transformentries(params.sparseTrafo, length(penalties))
+  n = numimages(algo, acqData)
+  return [isnothing(entry) ? q : Transformed(penaltytransform(q, entry, algo, n, reconSize, S), q)
+          for (q, entry) in zip(penalties, entries)]
 end
 
-"""
-    CustomSparsityParameters{L} <: AbstractSparsityParameters
+buildpenalties(penalties::AbstractVector, S, reconSize) = collect(penalties)
+buildpenalties(penalties::Function, S, reconSize) = buildpenalties(penalties(S, reconSize), S, reconSize)
+buildpenalties(penalty, S, reconSize) = [penalty]
 
-Parameters specifying custom sparsifying transforms, see [Use a Custom Sparsifying Transform](@ref custom-transform).
-
-# Fields
-* `sparseTrafo::L` - The transform of the first regularization term (an `AbstractLinearOperator` such as
-                     `LinearOperator(M)` for a matrix `M`, or a name as for [`SimpleSparsityParameters`](@ref)) or a
-                     vector with one entry per term (default: `nothing`). With `nothing` or a missing entry, a term
-                     has no transform.
-
-# Examples
-```julia
-CustomSparsityParameters(op)                # op for the first term
-CustomSparsityParameters([op, nothing])     # op for the first term, none for the second
-CustomSparsityParameters()                  # no transform
-```
-"""
-@parameter struct CustomSparsityParameters{L} <: AbstractSparsityParameters
-  sparseTrafo::L = nothing
+# the transform entries of `numTerms` penalties, `nothing` for a penalty without a transform
+function transformentries(sparseTrafo, numTerms::Int)
+  entries = isnothing(sparseTrafo) ? [] : sparseTrafo isa AbstractVector ? collect(sparseTrafo) : [sparseTrafo]
+  if length(entries) > numTerms
+    throw(ArgumentError("$(length(entries)) sparsifying transforms for $numTerms penalties: `sparseTrafo` has one " *
+                        "entry per penalty; the transforms of the images of one penalty are a nested vector, " *
+                        "`[[W1, W2]]`"))
+  end
+  entries = vcat(entries, fill(nothing, numTerms - length(entries)))
+  return [isnothing(entry) || entry in ("", "nothing", Symbol(""), :nothing) ? nothing : entry for entry in entries]
 end
 
-"""
-    (sparsity::CustomSparsityParameters)(algo, numTerms::Int64) -> Vector
+# penalties along named dimensions act on the image itself
+const ImagePenalty = Union{TV, L21, LLR, PlugAndPlay}
 
-Build the transforms of `numTerms` regularization terms: the given operators, a [`SparseOp`](@ref) for each name
-and `nothing` for each term without a transform. Reconstructions that solve for all contrasts or basis functions at
-once repeat each transform for every contrast or basis function, so an operator has to act on a single image.
-
-# Note
-- Gets the reconstruction size and the storage type from the [`MRIRecoContext`](@ref) of the reconstruction
-"""
-function (sparsity::CustomSparsityParameters{L})(::Type{<:AbstractIterativeMRIRecoAlgorithm}, numTerms::Int64) where L
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  T = eltype(S)
-  trafo = sparsity.sparseTrafo
-  
-  # Normalize to vector
-  trafo_vec = if isnothing(trafo)
-    fill(nothing, numTerms)
-  elseif trafo isa AbstractLinearOperator
-    [trafo]
-  elseif trafo isa String
-    [trafo]
-  else
-    collect(trafo)
+# the transform of penalty `q`: one per image, each built separately if it is a name or a function, in a DiagOp if
+# there are several images
+function penaltytransform(q, entry, algo, n::Int, reconSize::NTuple, S)
+  reco = nameof(typeof(algo))
+  if q isa ImagePenalty
+    throw(ArgumentError("$reco: the penalty $(nameof(typeof(q))) acts along named dimensions of the image and takes " *
+                        "no sparsifying transform; leave its entry of `sparseTrafo` `nothing`"))
   end
-  
-  # Fill up with nothing to match numTerms
-  if length(trafo_vec) < numTerms
-    trafo_vec = vcat(trafo_vec, fill(nothing, numTerms - length(trafo_vec)))
+  # names and functions build one transform per image, an operator is the transform of one image
+  entries = entry isa AbstractVector ? entry :
+            entry isa Union{AbstractString, Symbol, Function} ? fill(entry, n) : [entry]
+  if length(entries) != n
+    throw(ArgumentError("$reco reconstructs $n image$(n == 1 ? "" : "s") at once" *
+                        (n == 1 ? "" : " (one per echo or basis function)") * ": give $n sparsifying " *
+                        "transform$(n == 1 ? "" : "s") for the penalty, one per image, not $(length(entries))"))
   end
-  
-  # Build operators: nothing stays nothing
-  result = []
-  for t in trafo_vec[1:numTerms]
-    if isnothing(t)
-      push!(result, nothing)
-    elseif t isa String
-      push!(result, SparseOp(T, t, reconSize; S = S))
-    elseif t isa AbstractLinearOperator
-      push!(result, t)
-    else
-      push!(result, t)
+  ops = [imagetransform(e, reconSize, S) for e in entries]
+  for (k, op) in enumerate(ops)
+    if size(op, 2) != prod(reconSize)
+      throw(DimensionMismatch("sparsifying transform $k of $reco acts on $(size(op, 2)) values, but an image of " *
+                              "size $reconSize has $(prod(reconSize))"))
     end
   end
-  return result
+  return n == 1 ? only(ops) : DiagOp(ops...)
 end
+
+# the transform of one image
+imagetransform(name::Union{AbstractString, Symbol}, reconSize, S) = SparseOp(eltype(S), String(name), reconSize; S)
+imagetransform(build::Function, reconSize, S) = build(S, reconSize)
+imagetransform(op, reconSize, S) = op
 
 """
-    RegularizationParameters{R, S} <: AbstractImageReconstructionParameters
+    numimages(algo, acqData) -> Int
 
-Parameters specifying regularization terms and their sparsity transforms.
-
-# Type Parameters
-* `R` - Regularization type (nothing, AbstractRegularization, or Vector)
-* `S` - Sparsity parameters type
-
-# Fields
-* `reg::R` - Regularization term(s). Can be `nothing`, a single term, or a vector (default: `nothing`). `nothing`
-             stands for `L1Regularization(0.0)`, which does not regularize and which CGNR does not accept.
-* `sparsityParams::S` - Sparsifying transforms of the terms, see [`SimpleSparsityParameters`](@ref) and
-                        [`CustomSparsityParameters`](@ref) (default: `SimpleSparsityParameters()`).
-
-# Examples
-```julia
-# L1 with wavelet
-RegularizationParameters(reg = L1Regularization(1e-3),
-                         sparsityParams = SimpleSparsityParameters("Wavelet"))
-
-# Multiple terms
-RegularizationParameters(reg = [L1Regularization(1e-3), L2Regularization(1e-4)],
-                         sparsityParams = SimpleSparsityParameters(["Wavelet", "nothing"]))
-```
+The number of images of size `reconSize` in the unknown of a subproblem of `algo`: 1 for the reconstructions that
+solve for one image, the number of contrasts or basis functions for those that solve for all at once. A sparsifying
+transform acts on each of them.
 """
-@parameter struct RegularizationParameters{
-    R <: Union{Nothing, AbstractRegularization, Vector{<:AbstractRegularization}},
-    S <: AbstractSparsityParameters
-} <: AbstractImageReconstructionParameters
-  reg::R = nothing
-  sparsityParams::S = SimpleSparsityParameters()
-end
-
-"""
-    (params::RegularizationParameters)(algo, solver::Type{<:AbstractLinearSolver})
-
-Transform the regularization parameters for a specific solver type. ADMM and SplitBregman take several terms; FISTA,
-POGM and OptISTA take one term; CGNR takes one `L2Regularization` and ignores its transform. FISTA, POGM, OptISTA and
-CGNR also take the projections `PositiveRegularization` and `RealRegularization`.
-
-# Arguments
-- `algo::AbstractIterativeMRIRecoAlgorithm` - The reconstruction algorithm
-- `solver::Type{<:AbstractLinearSolver}` - The solver type (for example ADMM or FISTA)
-
-# Returns
-- For ADMM and SplitBregman, which take the transforms separately: the tuple `(reg, regTrafo)` with one transform
-  per term, the identity of one image for a term without a transform
-- For the other solvers: the vector of terms, each term with a transform as a `TransformedRegularization`
-
-# Note
-- Gets the reconstruction size and the storage type from the [`MRIRecoContext`](@ref) of the reconstruction
-"""
-function (params::RegularizationParameters)(
-    algo::AbstractIterativeMRIRecoAlgorithm,
-    ::Type{SL}, 
-) where SL <: AbstractLinearSolver
-  reg = params.reg
-  T = real(eltype(ctx_storageType()))
-
-  reg_vec = if isnothing(reg)
-    [L1Regularization(zero(T))]
-  elseif reg isa AbstractRegularization
-    [reg]
-  else
-    reg
-  end
-
-  trafos = params.sparsityParams(algo, length(reg_vec))
-  return params(algo, reg_vec, trafos, SL)
-end
-
-function (params::RegularizationParameters)(
-    ::Type{<:AbstractIterativeMRIRecoAlgorithm},
-    reg::Vector{<:AbstractRegularization}, 
-    trafos::Vector, 
-    ::Type{SL}
-) where SL
-  return [isnothing(t) ? r : TransformedRegularization(r, t) for (r, t) in zip(reg, trafos)]
-end
-
-
-function (params::RegularizationParameters)(
-    ::Type{<:AbstractIterativeMRIRecoAlgorithm},
-    reg::Vector{<:AbstractRegularization}, 
-    trafos::Vector, 
-    ::Type{SL}
-  ) where SL <: Union{ADMM, SplitBregman}
-  # Fill up nothing trafos with opEyes
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  T = eltype(S)
-  
-  filled_trafos = []
-  for t in trafos
-    if isnothing(t)
-      push!(filled_trafos, opEye(T, prod(reconSize); S = S))
-    else
-      push!(filled_trafos, t)
-    end
-  end
-  
-  # return reg and reg_trafo
-  return (reg, filled_trafos)
-end
-
+numimages(::AbstractIterativeMRIRecoAlgorithm, ::AcquisitionData) = 1
 
 """
     LeastSquaresSolverParameter{SL, R, T} <: SolverParameters
 
-Parametric solver parameters for iterative MRI reconstruction using RegularizedLeastSquares.
+The solver of an iterative reconstruction, its options and its [`RegularizationParameters`](@ref).
 
 # Type Parameters
-* `SL` - Solver type: ADMM, CGNR, FISTA, POGM, OptISTA or SplitBregman
+* `SL` - Solver: a solver type of RegularizedLeastSquares.jl, such as `ADMM`, `CGNR`, `FISTA`, `POGM`, `OptISTA` or
+         `SplitBregman`, or a solver spec type of Tomograph.jl, such as `FISTASpec`
 * `R` - RegularizationParameters type
 * `T` - Floating-point type of `rho` and the tolerances
 
 # Fields
-Except for `solver` and `regParams`, a field is passed to the solver as the keyword argument of the same name, but
-only if it is not `nothing` and the solver takes that keyword; otherwise the solver uses its own default.
-* `solver::Type{SL}` - Solver type (default: `ADMM`)
-* `regParams::R` - Regularization terms and their transforms (default: `RegularizationParameters()`)
-* `normalizeReg::AbstractRegularizationNormalization` - Scaling of the weights λ of the terms: `NoNormalization()`,
-  `MeasurementBasedNormalization()` or `SystemMatrixBasedNormalization()` (default: `NoNormalization()`)
+Except for `solver` and `regParams`, a field is an option of the solver of the same name. Options that are `nothing`
+and options the solver does not have are left out, and the solver uses its own default, see
+[`Tomograph.solverspec`](https://github.com/JuliaImageRecon/Tomograph.jl).
+* `solver::Type{SL}` - Solver (default: `ADMM`)
+* `regParams::R` - Penalties, constraints and transforms (default: `RegularizationParameters()`)
+* `normalizeReg::AbstractRegularizationNormalization` - Scaling of the weights λ of the penalties:
+  `NoNormalization()`, `MeasurementBasedNormalization()` or `SystemMatrixBasedNormalization()`
+  (default: `NoNormalization()`)
 * `iterations::Int` - Maximum iterations; for SplitBregman, the outer iterations (default: 30)
-* `rho::T` - Penalty parameter of ADMM and SplitBregman and step size of FISTA, POGM and OptISTA (default: 5e-2).
-             FISTA, POGM and OptISTA always receive it, so they do not determine the step size themselves.
-* `iterationsInner::Union{Int, Nothing}` - Inner iterations of SplitBregman (default: `nothing`)
-* `iterationsCG::Union{Int, Nothing}` - CG iterations of ADMM and SplitBregman (default: `nothing`)
-* `absTol::Union{T, Nothing}` - Absolute tolerance of ADMM and SplitBregman (default: `nothing`)
-* `relTol::Union{T, Nothing}` - Relative tolerance (default: `nothing`)
-* `tolInner::Union{T, Nothing}` - Tolerance of the CG iterations of ADMM and SplitBregman (default: `nothing`)
-* `verbose::Bool` - Print progress in all solvers except CGNR (default: `false`)
-* `restart::Symbol` - Restart of FISTA and POGM: `:none` or `:gradient` (default: `:none`)
-* `vary_rho::Symbol` - Adaptation of `rho` in ADMM: `:none`, `:balance` or `:PnP` (default: `:none`)
+* `rho::Union{T, Nothing}` - Penalty parameter of ADMM and SplitBregman, step size of FISTA, POGM and OptISTA
+  (default: `nothing`, the solver's default)
+* `iterationsInner::Union{Int, Nothing}` - Inner iterations of SplitBregman
+* `iterationsCG::Union{Int, Nothing}` - CG iterations of ADMM and SplitBregman
+* `absTol::Union{T, Nothing}` - Absolute tolerance of ADMM and SplitBregman
+* `relTol::Union{T, Nothing}` - Relative tolerance
+* `tolInner::Union{T, Nothing}` - Tolerance of the CG iterations of ADMM and SplitBregman
+* `verbose::Bool` - Print the iterations of the solvers that support it (default: `false`)
+* `restart::Union{Symbol, Nothing}` - Restart of FISTA and POGM: `:none` or `:gradient`
+* `vary_rho::Union{Symbol, Nothing}` - Adaptation of `rho` in ADMM: `:none`, `:balance` or `:PnP`
 
 # Examples
 ```julia
-# With L1 + Wavelet regularization
-params = LeastSquaresSolverParameter(solver = FISTA,
-  regParams = RegularizationParameters(
-    reg = L1Regularization(1e-3),
-    sparsityParams = SimpleSparsityParameters("Wavelet")
-  ),
-  iterations = 100
-)
+params = LeastSquaresSolverParameter(solver = FISTA, iterations = 100,
+  regParams = RegularizationParameters(penalties = [L1(1e-3)], sparseTrafo = "Wavelet"))
 
-# Multiple regularization terms (ADMM)
-params = LeastSquaresSolverParameter(solver = ADMM,
-  regParams = RegularizationParameters(
-    reg = [L1Regularization(1e-3), L2Regularization(1e-4)],
-    sparsityParams = SimpleSparsityParameters(["Wavelet", "nothing"])
-  ),
-  rho = 1e-1
-)
+params = LeastSquaresSolverParameter(solver = ADMM, rho = 1e-1,
+  regParams = RegularizationParameters(penalties = [L1(1e-3), L2(1e-4)], sparseTrafo = ["Wavelet", nothing]))
 ```
 """
-@parameter constructor = false struct LeastSquaresSolverParameter{SL <: AbstractLinearSolver, R <: RegularizationParameters, T <: AbstractFloat} <: SolverParameters
-  solver::Type{SL} 
-  regParams::R 
-  normalizeReg::AbstractRegularizationNormalization 
-  iterations::Int 
-  rho::T
-  iterationsInner::Union{Int, Nothing} 
-  iterationsCG::Union{Int, Nothing} 
-  absTol::Union{T, Nothing} 
-  relTol::Union{T, Nothing} 
-  tolInner::Union{T, Nothing} 
+@parameter constructor = false struct LeastSquaresSolverParameter{SL, R <: RegularizationParameters,
+                                                                  T <: AbstractFloat} <: SolverParameters
+  solver::Type{SL}
+  regParams::R
+  normalizeReg::AbstractRegularizationNormalization
+  iterations::Int
+  rho::Union{T, Nothing}
+  iterationsInner::Union{Int, Nothing}
+  iterationsCG::Union{Int, Nothing}
+  absTol::Union{T, Nothing}
+  relTol::Union{T, Nothing}
+  tolInner::Union{T, Nothing}
   verbose::Bool
-  restart::Symbol 
-  vary_rho::Symbol
-  
+  restart::Union{Symbol, Nothing}
+  vary_rho::Union{Symbol, Nothing}
+
   @validate begin
     @assert iterations > 0 "iterations must be positive"
-    @assert rho >= 0 "rho must be positive"
+    @assert isnothing(rho) || rho >= 0 "rho must be positive"
     @assert isnothing(iterationsInner) || iterationsInner > 0 "iterationsInner must be positive"
     @assert isnothing(iterationsCG) || iterationsCG > 0 "iterationsCG must be positive"
     @assert isnothing(absTol) || absTol > 0 "absTol must be positive"
     @assert isnothing(relTol) || relTol > 0 "relTol must be positive"
     @assert isnothing(tolInner) || tolInner > 0 "tolInner must be positive"
-    @assert restart in (:none, :gradient) "restart must be :none or :gradient"
-    @assert vary_rho in (:none, :balance, :PnP) "vary_rho must be :none, :balance, or :PnP"
+    @assert isnothing(restart) || restart in (:none, :gradient) "restart must be :none or :gradient"
+    @assert isnothing(vary_rho) || vary_rho in (:none, :balance, :PnP) "vary_rho must be :none, :balance, or :PnP"
   end
 end
 function LeastSquaresSolverParameter(;
@@ -331,118 +222,42 @@ function LeastSquaresSolverParameter(;
     regParams::R = RegularizationParameters(),
     normalizeReg::AbstractRegularizationNormalization = NoNormalization(),
     iterations::Int = 30,
-    rho::Real = 5e-2,
+    rho = nothing,
     iterationsInner::Union{Int, Nothing} = nothing,
     iterationsCG::Union{Int, Nothing} = nothing,
     absTol = nothing,
     relTol = nothing,
     tolInner = nothing,
     verbose::Bool = false,
-    restart::Symbol = :none,
-    vary_rho::Symbol = :none
-) where {SL <: AbstractLinearSolver, R <: RegularizationParameters}
-  # Convert T-typed fields
-  T = typeof(rho)
-  rho_T = rho
-  absTol_T = isnothing(absTol) ? nothing : T(absTol)
-  relTol_T = isnothing(relTol) ? nothing : T(relTol)
-  tolInner_T = isnothing(tolInner) ? nothing : T(tolInner)
-  
+    restart::Union{Symbol, Nothing} = nothing,
+    vary_rho::Union{Symbol, Nothing} = nothing
+) where {SL, R <: RegularizationParameters}
+  # the floating-point type of the given values, Float64 if none is given
+  given = filter(!isnothing, (rho, absTol, relTol, tolInner))
+  T = isempty(given) ? Float64 : float(promote_type(typeof.(given)...))
+  convertT(x) = isnothing(x) ? nothing : T(x)
   params = LeastSquaresSolverParameter{SL, R, T}(
-    solver, regParams, normalizeReg, iterations, rho_T,
-    iterationsInner, iterationsCG, absTol_T, relTol_T, tolInner_T,
+    solver, regParams, normalizeReg, iterations, convertT(rho),
+    iterationsInner, iterationsCG, convertT(absTol), convertT(relTol), convertT(tolInner),
     verbose, restart, vary_rho
   )
   validate!(params)
   return params
 end
-"""
-    (params::LeastSquaresSolverParameter)(algo, b::AbstractVector, A, AHA=normalOperator(A))
-
-Solve an inverse problem using the configured solver.
-
-# Arguments
-- `algo::AbstractIterativeMRIRecoAlgorithm` - The reconstruction algorithm
-- `b::AbstractVector` - k-space data
-- `A` - Forward operator
-- `AHA` - Normal operator (optional, computed from A if not provided)
-
-# Returns
-Reconstructed image vector
-
-# Note
-- Gets the reconstruction size and the storage type from the [`MRIRecoContext`](@ref) of the reconstruction
-"""
-function (params::LeastSquaresSolverParameter{SL, R, T})(
-    algo::AbstractIterativeMRIRecoAlgorithm,
-    b::AbstractVector, 
-    A, 
-    AHA = normalOperator(A)
-) where {SL <: AbstractLinearSolver, R, T}
-  solver = params(algo, A, AHA)
-  return solve!(solver, b)
-end
 
 """
-    (params::LeastSquaresSolverParameter)(algo, A, AHA=normalOperator(A))
+    (params::LeastSquaresSolverParameter)(algo, acqData, reconSize) -> (spec, penalties, constraints)
 
-Create a configured solver for the given problem.
-
-# Arguments
-- `algo::AbstractIterativeMRIRecoAlgorithm` - The reconstruction algorithm
-- `A` - Forward operator
-- `AHA` - Normal operator (optional, computed from A if not provided)
-
-# Returns
-A configured `AbstractLinearSolver` ready for use with `solve!`
-
-# Note
-- Gets the reconstruction size and the storage type from the [`MRIRecoContext`](@ref) of the reconstruction
+The solver spec of Tomograph.jl with the options of `params`, and the penalties and constraints of `regParams`. The
+penalties are a function of the Tomograph context, which builds them, with their transforms, for each subproblem and
+its storage: a transform such as the wavelet transform keeps buffers and must not be shared by subproblems that run
+in parallel.
 """
-function (params::LeastSquaresSolverParameter{SL, R, T})(
-    algo::AbstractIterativeMRIRecoAlgorithm,
-    A, 
-    AHA = normalOperator(A)
-) where {SL <: AbstractLinearSolver, R, T}
-  
-  # Get regularization - returns reg or (reg, regTrafo)
-  solver = params.solver
-  reg_result = params.regParams(algo, solver)
-  if reg_result isa Tuple
-    reg, regTrafo = reg_result
-  else
-    reg = reg_result
-    regTrafo = nothing
-  end
-  
-  # Get solver's accepted kwargs
-  solver_kw = union(Base.kwarg_decl.(methods(SL))...)
-  
-  # Build kwargs dict
-  kwargs = (;
-    reg = reg,
-    normalizeReg = params.normalizeReg,
-    iterations = params.iterations,
-  )
-  
-  # Conditionally add params
-  for (sym, val) in [
-    :regTrafo => regTrafo,
-    :iterationsInner => params.iterationsInner,
-    :iterationsCG => params.iterationsCG,
-    :absTol => params.absTol,
-    :relTol => params.relTol,
-    :tolInner => params.tolInner,
-    :verbose => params.verbose,
-    :rho => params.rho,
-    :restart => params.restart,
-    :vary_rho => params.vary_rho
-  ]
-    if !isnothing(val) && sym in solver_kw
-      kwargs = merge(kwargs, (; sym => val))
-    end
-  end
-  
-  # Create solver
-  return createLinearSolver(SL, A; AHA=AHA, kwargs...)
+function (params::LeastSquaresSolverParameter{SL})(algo::AbstractIterativeMRIRecoAlgorithm, acqData::AcquisitionData,
+                                                   reconSize::NTuple) where SL
+  spec = Tomograph.solverspec(SL; params.normalizeReg, params.iterations, params.rho, params.iterationsInner,
+                              params.iterationsCG, params.absTol, params.relTol, params.tolInner, params.verbose,
+                              params.restart, params.vary_rho)
+  penalties = ctx -> params.regParams(algo, acqData, reconSize, storage(ctx))
+  return spec, penalties, collect(params.regParams.constraints)
 end

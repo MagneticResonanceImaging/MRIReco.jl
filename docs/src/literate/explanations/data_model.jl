@@ -7,7 +7,7 @@
 # ![Data flow: MRIFiles reads a raw data file into RawAcquisitionData and writes it back. RawAcquisitionData is
 # converted into AcquisitionData and back. AcquisitionData can also be created by simulation with MRISimulation.
 # The function reconstruction from MRIReco turns AcquisitionData and a dictionary of parameters into an image stored
-# as an AxisArray.](../../assets/data-flow.svg)
+# as a Tomogram.](../../assets/data-flow.svg)
 #
 # Raw data is read from a file into a [`RawAcquisitionData`](@ref) object and converted into an
 # [`AcquisitionData`](@ref) object, which the [`reconstruction`](@ref) function turns into an image. `AcquisitionData`
@@ -99,6 +99,7 @@ nothing #hide
 #   subsampleIndices::Vector{Vector{Int64}}
 #   encodingSize::NTuple{D, Int64}
 #   fov::NTuple{3,Float64}
+#   geometry::Union{Nothing,AcquisitionGeometry}
 # end
 # ```
 #
@@ -125,6 +126,9 @@ size(acqData.kdata), size(acqData.kdata[1])
 # acquisition, the third entry is the extent of the 3D volume in the third dimension:
 
 acqData.encodingSize, acqData.fov
+
+# `geometry` is the [`AcquisitionGeometry`](@ref) of the data, the position and orientation of each slice in the
+# patient coordinate system, if the data gives them, as ISMRMRD files do, and `nothing` otherwise.
 
 # ## Trajectories and Undersampling
 #
@@ -195,27 +199,34 @@ length(acqDataRegular.subsampleIndices[1]), size(E)
 
 # ## Images
 #
-# The reconstruction returns the image as an `AxisArray` from
-# [AxisArrays.jl](https://github.com/JuliaArrays/AxisArrays.jl), an array whose dimensions have names and
-# coordinates. It always has six dimensions. Their names and coordinates can be read with the functions of
-# AxisArrays.jl, which has to be added to the environment to be loaded:
+# The reconstruction returns the image as a `Tomogram` of
+# [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl): an array together with the names of its dimensions
+# and a grid that places the voxels in physical space. It always has six dimensions. Their names, axes and grid can be
+# read with the functions of Tomograms.jl, which `using MRIReco` loads:
 
 params = Dict{Symbol, Any}()
 params[:reco] = "direct"
 params[:reconSize] = (320, 320)
 image = reconstruction(acqData, params)
-
-using AxisArrays
-axisnames(image)
+dims(image)
 
 # The first three dimensions are spatial, and for 2D data the slices are stored along `z`. The fourth dimension,
-# `echos`, holds the contrasts, or the basis coefficients of a [subspace reconstruction](@ref subspace-reconstruction).
+# `echo`, holds the contrasts, or the basis coefficients of a [subspace reconstruction](@ref subspace-reconstruction);
+# its axis holds the echo times in milliseconds if the trajectories give increasing ones, and otherwise the indices.
 # The fifth dimension holds the coils and the sixth the repetitions. The direct reconstruction used here reconstructs
 # each coil separately, so the coil dimension has length 8. Reconstructions that combine the coils with coil
-# sensitivities return a single image in this dimension. The spatial axes have coordinates in millimeters, computed
-# from `fov` and `encodingSize`:
+# sensitivities return a single image in this dimension:
 
-axisvalues(image)[1]
+axis(image, :coil)
+
+# The spatial dimensions form a grid, which [`imageGeometry`](@ref) computes from the field of view and the size of
+# the image. If the data has an acquisition geometry, `geometry` above, as data read from an ISMRMRD file does, the
+# grid lies in the patient coordinate system (LPS) at the position and in the orientation of the slice; otherwise in
+# a coordinate system without a reference to the patient, with the first voxel at the origin. The positions are in
+# millimeters if the data gives a field of view, as the knee data does. The coordinates of the voxel centers along
+# the first axis:
+
+axiscoords(geometry(image), 1)
 
 # `parent(image)` returns the underlying array. MRIReco does not write image files itself; images can be stored
 # with other packages, for example in the NIfTI format with `saveImage` from

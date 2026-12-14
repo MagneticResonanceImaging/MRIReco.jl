@@ -21,7 +21,7 @@ A plan for each reconstruction type is stored in `reco_plans/` and can be loaded
 
 ```@autodocs
 Modules = [MRIReco]
-Pages = ["Algorithms/Algorithms.jl", "Algorithms/Storage.jl", "Algorithms/MRIRecoContext.jl", "Algorithms/Direct.jl"]
+Pages = ["Algorithms/Algorithms.jl", "Algorithms/Storage.jl", "Algorithms/Direct.jl"]
 Private = false
 ```
 
@@ -29,8 +29,7 @@ Private = false
 
 ```@autodocs
 Modules = [MRIReco]
-Pages = ["Iterative/Iterative.jl", "Iterative/IterativeContextParameters.jl", "Iterative/Standard.jl",
-         "Iterative/MultiEcho.jl", "Iterative/MultiCoil.jl", "Iterative/MultiCoilMultiEcho.jl",
+Pages = ["Iterative/Iterative.jl", "Iterative/Standard.jl", "Iterative/MultiEcho.jl", "Iterative/MultiCoil.jl", "Iterative/MultiCoilMultiEcho.jl",
          "Iterative/MultiCoilMultiEchoSubspace.jl"]
 Private = false
 ```
@@ -44,22 +43,11 @@ Pages = ["Parameters/EncodingParameters.jl", "Parameters/WeightingParameters.jl"
 Private = false
 ```
 
-## Deprecated Reconstruction Functions
-
-Before reconstruction plans, `reconstruction` called one of the following functions. They are deprecated.
-
-```@docs
-MRIReco.reconstruction_simple
-MRIReco.reconstruction_multiEcho
-MRIReco.reconstruction_multiCoil
-MRIReco.reconstruction_multiCoilMultiEcho
-```
-
 ## Tools
 
 ```@autodocs
 Modules = [MRIReco]
 Pages = ["Tools/PreProcess.jl", "Tools/Regridding.jl", "Tools/Subspace.jl", "Tools/ErrorMeasures.jl",
-         "Tools/NoiseDeCorr.jl"]
+         "Tools/NoiseDeCorr.jl", "Tools/ImageData.jl"]
 Private = false
 ```

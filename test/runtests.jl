@@ -13,6 +13,7 @@ areTypesDefined = @isdefined arrayTypes
 arrayTypes = areTypesDefined ? arrayTypes : [Array] # , JLArray]
 @testset "MRIReco" begin
   include("testTools.jl")
+  include("testImageData.jl")
   include("testIO.jl")
   include("testReconstruction.jl")
   include("testSpecificApplications.jl")

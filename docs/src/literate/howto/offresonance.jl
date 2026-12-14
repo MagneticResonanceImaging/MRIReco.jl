@@ -44,7 +44,7 @@ params = Dict{Symbol, Any}()
 params[:reco] = "standard"
 params[:reconSize] = (N, N)
 params[:solver] = CGNR
-params[:reg] = L2Regularization(1e-3)
+params[:penalties] = [L2(1e-3)]
 params[:iterations] = 10
 uncorrected = reconstruction(acqData, params)
 

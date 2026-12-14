@@ -70,7 +70,7 @@ recoParams[:reco] = "multiCoil"
 recoParams[:reconSize] = (N, N)
 recoParams[:senseMaps] = params[:senseMaps]
 recoParams[:solver] = CGNR
-recoParams[:reg] = L2Regularization(1e-3)
+recoParams[:penalties] = [L2(1e-3)]
 recoParams[:iterations] = 10
 images = [reconstruction(acqData, recoParams) => "Without noise",
           reconstruction(noisyData, recoParams) => "SNR 1"]

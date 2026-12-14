@@ -29,7 +29,8 @@ using MRIBase
       raw = RawAcquisitionData(simulation(trajectory(Float64, "Cartesian", N, 2N), imgOS))
       raw.params["encodedFOV"] = [400.0, 200.0, 5.0]
       raw.params["reconFOV"] = [200.0, 200.0, 5.0]
-      @test reconstruction(AcquisitionData(remove_oversampling(raw)), params) ≈ ref
+      # the oversampled data has a field of view, the reference not, so the images lie on different grids
+      @test parent(reconstruction(AcquisitionData(remove_oversampling(raw)), params)) ≈ parent(ref)
     end
     # with equal fields of view, there is nothing to remove
     img = zeros(ComplexF64, N, N, 1)
@@ -39,6 +40,6 @@ using MRIBase
     raw.params["encodedFOV"] = [200.0, 200.0, 5.0]
     raw.params["reconFOV"] = [200.0, 200.0, 5.0]
     ref = reconstruction(acq, params)
-    @test reconstruction(AcquisitionData(remove_oversampling(raw)), params) ≈ ref
+    @test parent(reconstruction(AcquisitionData(remove_oversampling(raw)), params)) ≈ parent(ref)
   end
 end

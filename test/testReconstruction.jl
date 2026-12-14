@@ -158,7 +158,7 @@ function testCSReco(N=32,redFac=1.1;sampling="poisson",arrayType = Array)
   params[:reco] = "standard"    # encoding model
   params[:reconSize] = (N,N)
   params[:sparseTrafo] = "Wavelet" #sparse trafo
-  params[:reg] = L1Regularization(1.e-3)       # regularization
+  params[:penalties] = [L1(1.e-3)]       # regularization
   params[:solver] = ADMM    # solver
   params[:iterations] = 1000
   params[:rho] = 1.0e-1
@@ -193,7 +193,7 @@ function testCSRecoMultCoil(N=32;type = ComplexF64,arrayType = Array)
   params[:reco] = "standard"    # encoding model
   params[:reconSize] = (N,N)
   params[:sparseTrafo] = "nothing" #sparse trafo
-  params[:reg] = TVRegularization(2.e-3, shape = (N,N))       # regularization
+  params[:penalties] = [TV(2.e-3; dims = (:x, :y))]       # regularization
   params[:solver] = ADMM    # solver
   params[:iterations] = 100
   params[:rho] = 1.0e-1
@@ -239,7 +239,7 @@ function testCSSenseReco(N=32,redFac=1.1;arrayType = Array)
   params[:reconSize] = (N,N)
   params[:senseMaps] = reshape(sensMaps,N,N,1,2)
   params[:sparseTrafo] = "Wavelet" # sparse trafo
-  params[:reg] = L1Regularization(1.e-3)       # regularization
+  params[:penalties] = [L1(1.e-3)]       # regularization
   params[:solver] = ADMM
   params[:iterations] = 1000
   params[:rho] = 1.0e-1
@@ -279,7 +279,7 @@ function testCSRecoMultiCoilCGNR(;N=32,redFac=1.1,type = ComplexF32,arrayType = 
   params[:reco] = "multiCoil"
   params[:reconSize] = (N,N)
   params[:senseMaps] = reshape(sensMaps,N,N,1,2)
-  params[:reg] = L2Regularization(1.e-3)       # regularization
+  params[:penalties] = [L2(1.e-3)]       # regularization
   params[:solver] = CGNR
   params[:iterations] = 1
   params[:rho] = 1.0e-1
@@ -307,7 +307,7 @@ function testCSRecoEncodingOps(N=32; arrayType = Array)
   Random.seed!(1234)
   acqData = sample_kspace(acqData, 1.1, "poisson", calsize=5)
 
-  params = Dict{Symbol, Any}(:reconSize => (N, N), :solver => CGNR, :reg => L2Regularization(1.f-3), :iterations => 5)
+  params = Dict{Symbol, Any}(:reconSize => (N, N), :solver => CGNR, :penalties => [L2(1.f-3)], :iterations => 5)
   for params in (merge(params, Dict(:reco => "standard", :encodingOps => reshape(encodingOps_simple(acqData, (N, N)), :, 1))),
                  merge(params, Dict(:reco => "multiCoil", :senseMaps => senseMaps,
                                     :encodingOps => reshape(encodingOps_parallel(acqData, (N, N), senseMaps), :, 1))))
@@ -339,7 +339,7 @@ function testOffresonanceReco(N = 128; accelMethod="nfft",arrayType = Array)
   # reco parameters
   params = Dict{Symbol, Any}()
   params[:reco] = "standard"
-  params[:reg] = L2Regularization(0.0)
+  params[:penalties] = [L2(0.0)]
   params[:iterations] = 3
   params[:solver] = ADMM
   params[:reconSize] = (N,N)
@@ -376,7 +376,7 @@ function testSENSEReco(N = 64, T = ComplexF64;arrayType = Array)
   params = Dict{Symbol, Any}()
   params[:reco] = "multiCoil" #"standard"
   params[:reconSize] = (N,N)
-  params[:reg] = L2Regularization(0.0)
+  params[:penalties] = [L2(0.0)]
   params[:iterations] = 50
   params[:solver] = CGNR
   params[:senseMaps] = coilsens
@@ -418,7 +418,7 @@ function testSENSEnoiseUnCorr(N = 64, T = ComplexF64;arrayType = Array)
   # reco parameters
   params[:reco] = "multiCoil" #"standard"
   params[:reconSize] = (N,N)
-  params[:reg] = L2Regularization(0.0)
+  params[:penalties] = [L2(0.0)]
   params[:iterations] = 150
   params[:solver] = CGNR
   params[:arrayType] = arrayType
@@ -457,7 +457,7 @@ function testOffresonanceSENSEReco(N = 64;arrayType = Array)
   params = Dict{Symbol, Any}()
   params[:reco] = "multiCoil" #"standard"
   params[:reconSize] = (N,N)
-  params[:reg] = L2Regularization(0.0)
+  params[:penalties] = [L2(0.0)]
   params[:iterations] = 3
   params[:solver] = ADMM
   params[:senseMaps] = coilsens
@@ -493,7 +493,7 @@ function testSenseMultiEcho(N=32,T = ComplexF32;arrayType = Array)
   params = Dict{Symbol, Any}()
   params[:reconSize] = (N,N)
   params[:reco] = "multiCoil"
-  params[:reg] = L2Regularization(1.e-3)
+  params[:penalties] = [L2(1.e-3)]
   params[:iterations] = 1
   params[:solver] = CGNR
   params[:senseMaps] = reshape(coilsens,N,N,1,8)
@@ -505,7 +505,7 @@ function testSenseMultiEcho(N=32,T = ComplexF32;arrayType = Array)
   params = Dict{Symbol, Any}()
   params[:reconSize] = (N,N)
   params[:reco] = "multiCoilMultiEcho"
-  params[:reg] = L2Regularization(1.e-3)
+  params[:penalties] = [L2(1.e-3)]
   params[:iterations] = 1
   params[:solver] = CGNR
   params[:senseMaps] = reshape(coilsens,N,N,1,8)
@@ -540,7 +540,7 @@ function testSenseMultiEchoMeasCoils(N=32;T = ComplexF32,arrayType = Array)
     params = Dict{Symbol, Any}()
     params[:reconSize] = (N,N)
     params[:reco] = "multiCoil"
-    params[:reg] = L2Regularization(1.e-3)
+    params[:penalties] = [L2(1.e-3)]
     params[:iterations] = 1
     params[:solver] = CGNR
     params[:senseMaps] = reshape(coilsens,N,N,1,8)
@@ -552,7 +552,7 @@ function testSenseMultiEchoMeasCoils(N=32;T = ComplexF32,arrayType = Array)
     params = Dict{Symbol, Any}()
     params[:reconSize] = (N,N)
     params[:reco] = "multiCoilMultiEcho"
-    params[:reg] = L2Regularization(1.e-3)
+    params[:penalties] = [L2(1.e-3)]
     params[:iterations] = 1
     params[:solver] = CGNR
     params[:senseMaps] = reshape(coilsens,N,N,1,8)
@@ -596,7 +596,7 @@ function testRecoMultiEcho(N=32;arrayType = Array)
   params = Dict{Symbol, Any}()
   params[:reconSize] = (N,N)
   params[:reco] = "multiEcho"
-  params[:reg] = L2Regularization(1.e-3)
+  params[:penalties] = [L2(1.e-3)]
   params[:iterations] = 1
   params[:solver] = CGNR
   params[:arrayType] = arrayType
@@ -628,7 +628,7 @@ function testCSReco3d(N=128;arrayType = Array)
   params[:reco] = "standard"    # encoding model
   params[:reconSize] = (8,N,N)
   params[:sparseTrafo] = "Wavelet" #"nothing" #sparse trafo
-  params[:reg] = L1Regularization(1.e-3) #"TV"       # regularization
+  params[:penalties] = [L1(1.e-3)] #"TV"       # regularization
   params[:solver] = ADMM    # solver
   params[:iterations] = 1000
   params[:rho] = 1.0e-1
@@ -668,7 +668,7 @@ function testCSSenseReco3d(N=128;arrayType = Array)
   params[:reconSize] = (8,N,N)
   params[:senseMaps] = reshape(sensMaps,8,N,N,2)
   params[:sparseTrafo] = "Wavelet" #"nothing" #sparse trafo
-  params[:reg] = L1Regularization(1.e-3) #"TV"       # regularization
+  params[:penalties] = [L1(1.e-3)] #"TV"       # regularization
   params[:solver] = ADMM    # solver
   params[:iterations] = 1000
   params[:rho] = 1.0e-1
@@ -706,7 +706,7 @@ function testRegridding(N=64;arrayType = Array)
   params[:reco] = "standard"
   params[:reconSize] = (N,N)
   params[:solver] = CGNR
-  params[:reg] = L2Regularization(0.0)
+  params[:penalties] = [L2(0.0)]
   params[:iterations] = 3
   params[:arrayType] = arrayType
 

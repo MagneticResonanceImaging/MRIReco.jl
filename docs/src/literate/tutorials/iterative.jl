@@ -73,9 +73,10 @@ showimages([referenceImage, samplingMask, directImage],
 # ```
 # where $\mathbf{b}$ contains the measured samples, the encoding operator $\mathbf{E}$ maps an image $\mathbf{x}$ to
 # these samples, here by a Fourier transform followed by the undersampling, and $\mathrm{R}$ is a regularization term.
-# The solvers and regularization terms come from
-# [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/), which
-# `using MRIReco` loads.
+# The regularization terms, such as `L2` and `TV`, come from
+# [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), which states and solves the problem, and the
+# solvers from [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/);
+# `using MRIReco` loads both.
 #
 # We first use CGNR, the conjugate gradient method applied to the normal equations, with a small $\ell_2$
 # regularization, which penalizes $\lVert \mathbf{x} \rVert_2^2$ with a weight set by λ:
@@ -84,7 +85,7 @@ params = Dict{Symbol, Any}()
 params[:reco] = "standard"
 params[:reconSize] = (256, 256)
 params[:solver] = CGNR
-params[:reg] = L2Regularization(1e-3)
+params[:penalties] = [L2(1e-3)]
 params[:iterations] = 20
 imageL2 = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
 showimages([referenceImage, directImage, imageL2],
@@ -106,7 +107,7 @@ showimages([referenceImage, directImage, imageL2],
 
 params[:solver] = ADMM
 params[:vary_rho] = :balance
-params[:reg] = TVRegularization(0.03, shape = (256, 256), iterationsTV = 50)
+params[:penalties] = [TV(0.03; dims = (:x, :y), iterationsTV = 50)]
 params[:normalizeReg] = MeasurementBasedNormalization()
 params[:iterations] = 50
 imageTV = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
@@ -123,7 +124,7 @@ showimages([referenceImage, directImage, imageTV],
 
 lambdas = [0.003, 0.03, 0.3]
 images = map(lambdas) do λ
-    params[:reg] = TVRegularization(λ, shape = (256, 256), iterationsTV = 50)
+    params[:penalties] = [TV(λ; dims = (:x, :y), iterationsTV = 50)]
     abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
 end
 showimages(images, ["λ = $λ, NRMSD $(deviation(image))"
@@ -133,12 +134,35 @@ showimages(images, ["λ = $λ, NRMSD $(deviation(image))"
 # loses details. Measured data contains noise, and a small λ leaves more of it in the image. The best value depends
 # on the data, its noise and the undersampling, so it is usually found by comparing several reconstructions.
 #
+# ## Several Penalties and Constraints
+#
+# A penalty is a term of the objective, which the solver weighs against the agreement with the data. A constraint
+# restricts the image to a set, for example `RealProjection()` to real values, and holds regardless of λ. The
+# penalties are a vector, and the solvers ADMM and SplitBregman take any number of them. `:sparseTrafo` gives one
+# entry per penalty, here no transform for TV and the wavelet transform for an $\ell_1$ penalty. All solvers take
+# constraints; CGNR takes only `RealProjection()` and `PositiveProjection()` and applies them once, after its last
+# iteration:
+
+params[:penalties] = [TV(0.03; dims = (:x, :y), iterationsTV = 50), L1(0.01)]
+params[:sparseTrafo] = [nothing, "Wavelet"]
+params[:constraints] = [RealProjection()]
+reconstructed = reconstruction(acqDataSub, params)
+imageCombined = abs.(reconstructed[:, :, 1, 1, 1, 1])
+showimages([referenceImage, imageTV, imageCombined],
+           ["Fully sampled", "TV, NRMSD $(deviation(imageTV))",
+            "TV, wavelet, real, NRMSD $(deviation(imageCombined))"])
+
+# The constraint holds exactly:
+
+all(isreal, reconstructed)
+
 # ## Next Steps
 #
 # - [Reconstruction as an Inverse Problem](@ref inverse-problem) explains the problem in more detail, with the weighting
-#   of the samples and the normalization of λ, and the
-#   [RegularizedLeastSquares.jl documentation](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/)
-#   describes the available solvers and regularization terms.
+#   of the samples and the normalization of λ. The documentation of
+#   [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl) describes the regularization terms and constraints,
+#   and that of [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the
+#   solvers.
 # - With several coils, `"standard"` reconstructs the image of each coil separately.
 #   [Multi-Coil Reconstruction](@ref multicoil-reconstruction) shows how the reconstruction type `"multiCoil"`
 #   uses the coil sensitivities to reconstruct a single image from all coils.
@@ -148,6 +172,7 @@ showimages(images, ["λ = $λ, NRMSD $(deviation(image))"
 # - [Undersample k-Space](@ref undersample-kspace) shows how to choose and reproduce a sampling pattern, and
 #   [Use a Custom Sparsifying Transform](@ref custom-transform) how to apply the regularization to other transforms
 #   of the image.
+# - [Parallel Execution](@ref parallel-execution) describes which parts of a reconstruction run in parallel.
 # - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
 #   reference describes [`reconstruction`](@ref) and
 #   [`sample_kspace`](@ref sample_kspace(::AcquisitionData, ::Any, ::AbstractString)).

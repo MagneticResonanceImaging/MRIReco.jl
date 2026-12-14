@@ -317,7 +317,8 @@ hybridSpace(kspace::AbstractArray, dim::Int) = fftshift(ifft(ifftshift(kspace, d
 # New AcquisitionData with the k-space data `kdata` and the other fields copied from `acqData`
 withKData(acqData::AcquisitionData{T,D}, kdata) where {T,D} =
     AcquisitionData{T,D}(deepcopy(acqData.sequenceInfo), deepcopy(acqData.traj), kdata,
-                         deepcopy(acqData.subsampleIndices), acqData.encodingSize, acqData.fov)
+                         deepcopy(acqData.subsampleIndices), acqData.encodingSize, acqData.fov,
+                         acqData.geometry)
 
 checkNumVC(numVC, nChan) = 1 <= numVC <= nChan ||
     throw(ArgumentError("the number of virtual coils must be between 1 and the number of channels ($nChan), got $numVC"))

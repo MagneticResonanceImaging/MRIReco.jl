@@ -2,7 +2,6 @@ export reconstruction
 
 include("RecoParameters.jl")
 include("DirectReconstruction.jl")
-include("IterativeReconstruction.jl")
 
 
 """
@@ -23,9 +22,8 @@ Valid reconstruction names are:
 The dictionary is merged into the defaults of [`defaultRecoParams`](@ref), and `:reconSize` defaults to the encoding
 size of `acqData`. `reconstruction` then loads the plan of the reconstruction type with [`MRIRecoPlan`](@ref). For the
 iterative reconstructions, a few keys first select the type of a parameter: `:densityWeighting => false` selects
-[`UniformWeightingParameters`](@ref), `:weights` selects [`CustomWeightingParameters`](@ref), `:encodingOps` selects
-[`CustomEncodingParameters`](@ref), and a `:sparseTrafo` with an operator selects
-[`CustomSparsityParameters`](@ref); `"direct"` does not support these keys and warns that it cannot set the
+[`UniformWeightingParameters`](@ref), `:weights` selects [`CustomWeightingParameters`](@ref) and `:encodingOps` selects
+[`CustomEncodingParameters`](@ref); `"direct"` does not support these keys and warns that it cannot set the
 parameter they select. `reconstruction` then sets the parameters of the same name as the other keys, for example
 `iterations` of [`LeastSquaresSolverParameter`](@ref) for `:iterations`, and runs the plan.
 

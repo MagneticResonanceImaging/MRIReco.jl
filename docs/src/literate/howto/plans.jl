@@ -22,9 +22,9 @@ plan = MRIRecoPlan("standard")
 # name that the plan doesn't have; [Reconstruction Parameters](@ref reconstruction-parameters) describes the
 # parameters. A parameter can also be set at its place in the plan:
 
-setAll!(plan; solver = CGNR, reg = L2Regularization(1e-3))
-plan.parameter.parameter.solverParams.iterations = 10
-plan.parameter.parameter.solverParams
+setAll!(plan; solver = CGNR, penalties = [L2(1e-3)])
+plan.parameter.solverParams.iterations = 10
+plan.parameter.solverParams
 
 # `MRIRecoPlan` takes values as keyword arguments as well, for example `MRIRecoPlan("standard"; solver = CGNR)`.
 # Parameters without a value take their defaults when the plan is built. A few, such as the coil sensitivities of
@@ -50,7 +50,7 @@ size(image)
 # several Julia threads:
 
 params = Dict{Symbol, Any}(:reco => "standard", :reconSize => (N, N), :solver => CGNR,
-                           :reg => L2Regularization(1e-3), :iterations => 10)
+                           :penalties => [L2(1e-3)], :iterations => 10)
 image ≈ reconstruction(acqData, params)
 
 # The algorithm reconstructs further data with the same settings, for example `reconstruct(algo, otherData)`.
@@ -61,8 +61,7 @@ image ≈ reconstruction(acqData, params)
 #
 # Some parameters of a plan are nested plans, for example the weighting of the data. Replacing such a plan changes how
 # the reconstruction works. With a plan of `UniformWeightingParameters`, all samples have the same weight, as with
-# `:densityWeighting = false` in `reconstruction`; like that key, it currently works only for data with one coil, see
-# the limits in [Reconstruction Parameters](@ref reconstruction-parameters). The part is set as a plan, not as
+# `:densityWeighting = false` in `reconstruction`. The part is set as a plan, not as
 # `UniformWeightingParameters()`, so that it stays when the plan is cleared below. With uniform weights, the
 # differences between runs are larger, so this comparison and the one below use the relative tolerance `rtol = 1e-6`:
 
@@ -83,7 +82,7 @@ dir = mktempdir()
 savePlan(joinpath(dir, "uniformStandard.toml"), plan)
 addMRIRecoPlanPath(dir)
 uniformLoaded = reconstruct("uniformStandard", acqData; reconSize = (N, N), solver = CGNR,
-                            reg = L2Regularization(1e-3), iterations = 10)
+                            penalties = [L2(1e-3)], iterations = 10)
 isapprox(uniformLoaded, uniform; rtol = 1e-6)
 
 # `reconstruction` takes the name as `:reco` as well, and the path of the file works without `addMRIRecoPlanPath`.
@@ -102,37 +101,35 @@ isapprox(uniformLoaded, uniform; rtol = 1e-6)
 # [Interface](https://juliaimagerecon.github.io/AbstractImageReconstruction.jl/dev/generated/example/1_interface/).
 #
 # A weighting of the iterative reconstruction types is a subtype of [`AbstractMRIRecoWeightingParameters`](@ref),
-# defined with `@parameter`, with a method `(weighting::MyWeighting)(::Type{<:AbstractMRIRecoAlgorithm})`. The
-# reconstruction calls the method and expects one vector per contrast with one weight per sample, the same for all
-# coils, in the form that [`samplingDensity`](@ref) returns. The vectors must have the type that
-# [`ctx_storageType`](@ref) returns, complex and in the precision of the data. The reconstruction weights the encoding
-# operator and the data with them, so the weights take the place of the square roots of the density compensation
-# factors, not of the factors themselves, see [Density Compensation](@ref). Their scale matters as well: with the
-# default `:normalizeReg`, weights `c` times larger scale the data term by `c^2` relative to the regularization.
+# defined with `@parameter`, with a method `(weighting::MyWeighting)(acqData, reconSize)` for the data and the image
+# size of the running reconstruction. The method returns one vector per contrast with one weight per sample, the same
+# for all coils, in the form that [`samplingDensity`](@ref) returns: complex `Vector`s in the precision of the data,
+# `Complex{T}` for an `AcquisitionData{T}`; the reconstruction moves them to its array type. The reconstruction weights
+# the encoding operator and the data with them, so the weights take the place of the square roots of the density
+# compensation factors, not of the factors themselves, see [Density Compensation](@ref). Their scale matters as well:
+# with the default `:normalizeReg`, weights `c` times larger scale the data term by `c^2` relative to the
+# regularization.
 #
 # The following weighting has one field: with `exponent = 1`, the default, it returns the weights of
 # `DensityWeightingParameters`, with `exponent = 0` the constant weight of `UniformWeightingParameters`, and with a
-# value in between it applies the density compensation only in part, with weights between those of the two.
-# [`ctx_acqData`](@ref) and [`ctx_reconSize`](@ref) give its method the data and the image size of the
-# running reconstruction:
+# value in between it applies the density compensation only in part, with weights between those of the two:
 
 @parameter struct PartialDensityWeightingParameters <: AbstractMRIRecoWeightingParameters
     exponent::Float64 = 1.0
 end
 
-function (weighting::PartialDensityWeightingParameters)(::Type{<:AbstractMRIRecoAlgorithm})
-    exponent = weighting.exponent
-    uniformWeight = 1 / sqrt(prod(ctx_reconSize()))
-    return map(samplingDensity(ctx_acqData(), ctx_reconSize())) do densityWeights
-        weights = uniformWeight^(1 - exponent) .* densityWeights .^ exponent
-        ctx_storageType()(weights)
+function (weighting::PartialDensityWeightingParameters)(acqData::AcquisitionData{T}, reconSize::NTuple) where {T}
+    exponent = T(weighting.exponent)
+    uniformWeight = T(1 / sqrt(prod(reconSize)))
+    return map(samplingDensity(acqData, reconSize)) do densityWeights
+        uniformWeight^(1 - exponent) .* densityWeights .^ exponent
     end
 end
 
 # With the default, the reconstruction computes the same image as with the density weighting above:
 
 ownPlan = MRIRecoPlan("standard"; reconSize = (N, N), solver = CGNR,
-                      reg = L2Regularization(1e-3), iterations = 10,
+                      penalties = [L2(1e-3)], iterations = 10,
                       weightingParams = RecoPlan(PartialDensityWeightingParameters))
 reconstruct(build(ownPlan), acqData) ≈ image
 
@@ -140,7 +137,7 @@ reconstruct(build(ownPlan), acqData) ≈ image
 # that no other parameter of the plan has:
 
 setAll!(ownPlan; exponent = 0.5)
-ownPlan.parameter.parameter.weightingParams
+ownPlan.parameter.weightingParams
 
 # `reconstruction` takes an object of the type as `:weightingParams`. `:densityWeighting = false` from above would
 # replace it and is removed first. Both ways compute the same image, which now differs from the one with the density
@@ -151,10 +148,10 @@ params[:weightingParams] = PartialDensityWeightingParameters(exponent = 0.5)
 partial = reconstruct(build(ownPlan), acqData)
 (partial ≈ reconstruction(acqData, params), partial ≈ image)
 
-# For weights that are fixed numbers, the key `:weights` is enough, currently only for data with one coil; a type
+# For weights that are fixed numbers, the key `:weights` is enough; a type
 # computes them for the data that the plan is applied to. A plan with the type is saved like the one above and, for a
 # type that a script defines, loads after `addMRIRecoPlanModule(Main)`.
 #
-# Other parts take objects of your own without a new type: an operator as `:sparseTrafo`, see
-# [Use a Custom Sparsifying Transform](@ref custom-transform), and a denoiser in `PnPRegularization` as `:reg`, see
+# The penalties take objects of your own without a new type: an operator in `Transformed`, see
+# [Use a Custom Sparsifying Transform](@ref custom-transform), and a denoiser in `PlugAndPlay`, see
 # [Use a Plug-and-Play Prior](@ref plug-and-play).

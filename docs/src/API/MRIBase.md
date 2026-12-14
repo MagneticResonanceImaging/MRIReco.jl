@@ -41,7 +41,7 @@ The guide [Create AcquisitionData from Arrays](@ref acqdata-from-arrays) shows h
 
 ```@autodocs
 Modules = [MRIBase]
-Pages = ["Datatypes/AcqData.jl"]
+Pages = ["Datatypes/AcqData.jl", "Datatypes/Geometry.jl"]
 Private = false
 ```
 
