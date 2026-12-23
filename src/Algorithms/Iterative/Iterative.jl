@@ -1,69 +1,19 @@
-export AbstractIterativeRecoParameters
-
-"""
-    AbstractIterativeRecoParameters <: AbstractMRIRecoParameters
-
-Abstract base type for the parameters of an iterative reconstruction algorithm. The algorithm states its inverse
-problem for [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), which solves it: the domain of the
-image and the data term of each subproblem. See Tomograph's "Connect a Modality Package" for domains, subproblems
-and data terms.
-
-# Required Fields
-- `reconSize` - Size of the image, or `nothing` for the encoding size of the data
-- `arrayType` - Array type of the reconstruction, such as `Array` or a GPU array type
-- `scheduler` - OhMyThreads scheduler, or its name, with which the subproblems of different repetitions and, for
-  two-dimensional data, slices run in parallel tasks; `:serial` runs them one after another, and `nothing` takes a
-  dynamic scheduler on the CPU and a serial one on the GPU
-- `solverParams` - The [`LeastSquaresSolverParameter`](@ref) of the reconstruction
-
-# Required Callable Interface
-
-    (params)(algo, acqData, layout::MRIReco.MultiSlice, reconSize) -> (xdomain, subproblems)
-    (params)(algo, acqData, layout::MRIReco.Volume, reconSize) -> (xdomain, subproblems)
-
-The problem of the algorithm for the layout of the data: `MultiSlice` for two-dimensional encoding, where each
-slice of size `reconSize` is a problem of its own, and `Volume` for three-dimensional encoding, where the volume of
-size `reconSize` is one problem. The methods return the domain of the image, usually `MRIReco.iterativeDomain`, and
-the subproblems, usually stated with Tomograph's `@separable`: the dimensions the problem separates along, with the
-data term (operator, normal operator, data) of each subproblem. Build the operators per repetition and, for
-`MultiSlice`, per slice, the subproblems that run in parallel, for the storage type `@storage`.
-`layout.red3d` of `MultiSlice` is `true` if three-dimensional data is reconstructed slice by slice, see
-[`CoilParameters`](@ref). An algorithm implements the layouts it supports.
-
-    MRIReco.paralleldims(algo, layout) -> Tuple
-
-The dimensions whose subproblems run in parallel, by default `(:repetition, :z)` for `MultiSlice` and
-`(:repetition,)` for `Volume`. An algorithm that does not separate along one of them, for example one that
-reconstructs all repetitions jointly, adds a method with the dimensions it separates along; with `()`, all
-subproblems run one after another.
-
-    (params)(algo, acqData, image::Tomogram) -> result
-
-Post-processing of the solved image, which is on `xdomain`; by default the image itself.
-
-The reconstruction itself, `params(algo, acqData)`, is the same for all iterative reconstructions: it determines the
-layout and the image size, builds the problem with the penalties of `solverParams`, solves it and post-processes the
-image.
-"""
-abstract type AbstractIterativeRecoParameters <: AbstractMRIRecoParameters end
-
-function (params::AbstractIterativeRecoParameters)(algo::AbstractIterativeMRIRecoAlgorithm,
-                                                   acqData::AcquisitionData{T}) where T
-  layout, reconSize = acquisitionlayout(acqData, params.reconSize)
-  xdomain, subproblems = params(algo, acqData, layout, reconSize)
-  spec, penalties, constraints = params.solverParams(algo, acqData, reconSize)
-  problem = TomographicProblem(xdomain, subproblems; storage = storagetype(params.arrayType, T), penalties,
+function AbstractImageReconstruction.perform(algo::AbstractIterativeMRIRecoAlgorithm,
+                                             acqData::AcquisitionData{T}) where T
+  layout, reconSize = acquisitionlayout(acqData, algo.reconSize)
+  xdomain, subproblems = iterativeProblem(algo, acqData, layout, reconSize)
+  spec, penalties, constraints = algo.solverParams(algo, reconSize, numimages(algo, acqData))
+  problem = TomographicProblem(xdomain, subproblems; storage = storagetype(algo.arrayType, T), penalties,
                                constraints)
-  image = solve(problem, spec; executor = executor(params, paralleldims(algo, layout)))
-  return params(algo, acqData, image)
+  image = solve(problem, spec; executor = executor(algo, paralleldims(algo, layout)))
+  return postprocess(algo, acqData, image)
 end
 
-(params::AbstractIterativeRecoParameters)(algo::AbstractIterativeMRIRecoAlgorithm, acqData::AcquisitionData,
-                                          image::Tomograms.AbstractTomogram) = image
+postprocess(::AbstractIterativeMRIRecoAlgorithm, acqData::AcquisitionData, image::Tomograms.AbstractTomogram) = image
 
 # the subproblems along `dims` run in parallel tasks; without such dimensions, all run one after another
-executor(params::AbstractIterativeRecoParameters, dims::Tuple) =
-  isempty(dims) ? Serial() : Threaded(; dims, scheduler = get_scheduler(params.scheduler, params.arrayType))
+executor(algo::AbstractIterativeMRIRecoAlgorithm, dims::Tuple) =
+  isempty(dims) ? Serial() : Threaded(; dims, scheduler = get_scheduler(algo.scheduler, algo.arrayType))
 
 # The layout of the data, which decides how the problem separates
 abstract type AcquisitionLayout end

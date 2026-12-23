@@ -250,8 +250,8 @@ fig
 #   regularization.
 # - [Multi-Echo Reconstruction](@ref multiecho-reconstruction) explains the locally low-rank regularization and the role
 #   of the sampling masks.
-# - The documentation of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl) describes the regularization
-#   terms and constraints, and that of
+# - The documentation of [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl) describes
+#   the regularization terms and constraints, and that of
 #   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
 # - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
 #   reference describes [`reconstruction`](@ref) and [`applySubspace`](@ref).

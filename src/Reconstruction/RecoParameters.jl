@@ -47,9 +47,9 @@ function setupPlanReco!(acqData::AcquisitionData{T}, recoParams::Dict) where T
     recoParams[:weightingParams] = RecoPlan(UniformWeightingParameters)
   end
 
-  # Penalties and constraints are terms of Tomograph
+  # Penalties and constraints are terms of TomographicProblems
   haskey(recoParams, :reg) && throw(ArgumentError(
-    "`:reg` is replaced by `:penalties` and `:constraints` with the terms of Tomograph.jl, for example " *
+    "`:reg` is replaced by `:penalties` and `:constraints` with the terms of TomographicProblems.jl, for example " *
     "`:penalties => [L1(1e-3)]` for `L1Regularization(1e-3)`, `TV(1e-3; dims = (:x, :y))` for " *
     "`TVRegularization(1e-3; shape)` and `:constraints => [PositiveProjection()]` for `PositiveRegularization()`"))
 

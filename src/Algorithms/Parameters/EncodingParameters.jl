@@ -109,12 +109,12 @@ function buildEncodingParams(ep::EncodingParameters, S)
   return kwargs
 end
 
-function (ep::EncodingParameters)(::AbstractMRIRecoAlgorithm, acqData::AcquisitionData, reconSize::NTuple, slice::Int,
-                                   S)
+function (ep::EncodingParameters)(::Type{<:AbstractMRIRecoAlgorithm}, acqData::AcquisitionData, reconSize::NTuple,
+                                  slice::Int, S)
   return encodingOps_simple(acqData, reconSize; slice, buildEncodingParams(ep, S)...)
 end
 
-(ep::CustomEncodingParameters)(::AbstractMRIRecoAlgorithm, acqData, reconSize, slice::Int, S, args...) =
+(ep::CustomEncodingParameters)(::Type{<:AbstractMRIRecoAlgorithm}, acqData, reconSize, slice::Int, S, args...) =
   ep.encodingOps[:, slice]
 
 """
@@ -150,8 +150,8 @@ ep = SubspaceEncodingParameters(; inner=EncodingParameters(), basis=basisMatrix)
   basis::B
 end
 
-function (ep::SubspaceEncodingParameters)(algo::AbstractMRIRecoAlgorithm, acqData::AcquisitionData, reconSize::NTuple,
-                                          slice::Int, S, args...)
+function (ep::SubspaceEncodingParameters)(algo::Type{<:AbstractMRIRecoAlgorithm}, acqData::AcquisitionData,
+                                          reconSize::NTuple, slice::Int, S, args...)
   E = ep.inner(algo, acqData, reconSize, slice, S, args...)
   # the basis in the storage of the reconstruction, so that the operator runs on its device
   basis = adapt(MRIOperators.stripParameters(S), ep.basis)

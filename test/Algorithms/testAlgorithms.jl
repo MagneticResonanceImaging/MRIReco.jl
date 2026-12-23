@@ -1,10 +1,11 @@
 @parameter struct EmptyForTests <: AbstractMRIRecoParameters end
 @reconstruction struct PlacerHolderAlgo <: AbstractIterativeMRIRecoAlgorithm
-  @parameter parameter::EmptyForTests
+  parameter::EmptyForTests
 end
 
 include("Parameters/testParameters.jl")
-include("testIterativeParameters.jl")
+include("testIterativeAlgorithms.jl")
 include("testDictInterface.jl")
 include("testRegressions.jl")
+include("testPlans.jl")
 #include("testPlanReconstructions.jl")

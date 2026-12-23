@@ -6,8 +6,8 @@ MRIReco.jl is a family of packages that are developed together in one repository
 
 Julia's package manager installs the dependencies of a package automatically, which makes it cheap to divide functionality between packages. MRIReco.jl uses this to implement only the parts that are specific to MRI and relies on general-purpose packages for the rest. The most important ones are
 
-- [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), which states a reconstruction as an inverse problem with its regularization terms, such as ℓ1, ℓ2 and total variation, and solves it,
-- [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/), which provides the iterative solvers that Tomograph.jl uses, such as CGNR, FISTA and ADMM,
+- [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), which states a reconstruction as an inverse problem with its regularization terms, such as ℓ1, ℓ2 and total variation, and solves it,
+- [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/), which provides the iterative solvers that TomographicProblems.jl uses, such as CGNR, FISTA and ADMM,
 - [AbstractImageReconstruction.jl](https://juliaimagerecon.github.io/AbstractImageReconstruction.jl/dev/), which provides the interface for reconstruction algorithms, their parameters and the reconstruction plans from which MRIReco.jl builds its reconstructions, see [Configure a Reconstruction with Plans](@ref configure-plans),
 - [LinearOperatorCollection.jl](https://juliaimagerecon.github.io/LinearOperatorCollection.jl/stable/), which provides general linear operators, for example Fourier and wavelet operators,
 - [NFFT.jl](https://juliamath.github.io/NFFT.jl/stable/), which computes the non-uniform fast Fourier transform needed for non-Cartesian trajectories, and
@@ -28,11 +28,11 @@ The repository contains seven packages, which are registered separately. In the 
 - [MRISampling](../API/MRISampling.md) generates undersampling patterns and applies them to acquisition data.
 - [MRICoilSensitivities](../API/MRICoilSensitivities.md) estimates coil sensitivities, for example with ESPIRiT, and compresses the data of many coils into fewer virtual coils.
 - [MRISimulation](../API/MRISimulation.md) simulates k-space data of an image, taking into account coil sensitivities, off-resonance and relaxation. It uses the Fourier encoding operators of MRIOperators.
-- [MRIReco](../API/MRIReco.md) provides the [`reconstruction`](@ref) function, which states the reconstruction with the encoding operators of MRIOperators as a problem of Tomograph.jl, with its regularization terms, and solves it with the solvers of RegularizedLeastSquares.jl.
+- [MRIReco](../API/MRIReco.md) provides the [`reconstruction`](@ref) function, which states the reconstruction with the encoding operators of MRIOperators as a problem of TomographicProblems.jl, with its regularization terms, and solves it with the solvers of RegularizedLeastSquares.jl.
 
 ## What `using MRIReco` Loads
 
-MRIReco re-exports MRIBase, MRIOperators, Tomograph.jl, Tomograms.jl, RegularizedLeastSquares.jl, AbstractImageReconstruction.jl and [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl), whose schedulers select how the parts of a reconstruction run in parallel, see [Parallel Execution](@ref parallel-execution). MRIOperators in turn re-exports LinearOperatorCollection.jl. After `using MRIReco`, the data types, the encoding operators, the general linear operators, the regularization terms, the solvers, the image type `Tomogram`, the schedulers and the functions for reconstruction plans are therefore all available. The other four packages are independent of MRIReco and have to be loaded explicitly, for example
+MRIReco re-exports MRIBase, MRIOperators, TomographicProblems.jl, Tomograms.jl, RegularizedLeastSquares.jl, AbstractImageReconstruction.jl and [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl), whose schedulers select how the parts of a reconstruction run in parallel, see [Parallel Execution](@ref parallel-execution). MRIOperators in turn re-exports LinearOperatorCollection.jl. After `using MRIReco`, the data types, the encoding operators, the general linear operators, the regularization terms, the solvers, the image type `Tomogram`, the schedulers and the functions for reconstruction plans are therefore all available. The other four packages are independent of MRIReco and have to be loaded explicitly, for example
 
 ```julia
 using MRIReco, MRIFiles, MRICoilSensitivities

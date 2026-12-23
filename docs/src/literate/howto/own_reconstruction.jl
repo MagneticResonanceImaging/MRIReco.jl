@@ -1,24 +1,23 @@
 # # [Add an Iterative Reconstruction Type](@id own-reconstruction)
 #
 # The iterative reconstruction types of MRIReco.jl state their problem for
-# [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), which builds and solves it. A reconstruction type
-# of your own states its problem the same way, and it gets the solvers, the penalties and constraints, the parallel
-# execution and the result as a Tomogram from MRIReco.jl and Tomograph.jl. This guide adds a reconstruction type that
-# reconstructs all repetitions of a slice jointly, so that a penalty can act along the repetitions, while the
-# built-in types reconstruct each repetition on its own.
+# [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), which builds and solves it. A
+# reconstruction type of your own states its problem the same way, and it gets the solvers, the penalties and
+# constraints, the parallel execution and the result as a Tomogram from MRIReco.jl and TomographicProblems.jl. This
+# guide adds a reconstruction type that reconstructs all repetitions of a slice jointly, so that a penalty can act along
+# the repetitions, while the built-in types reconstruct each repetition on its own.
 #
 # A reconstruction type consists of
 #
-# - a parameter type with the parameters of the reconstruction,
-# - an algorithm type that holds the parameters,
-# - the problem statement, a method of the parameters for each layout of the data that the type supports:
+# - an algorithm type, whose fields are the steps and settings of the reconstruction,
+# - the problem statement, a method of `MRIReco.iterativeProblem` for each layout of the data that the type supports:
 #   `MRIReco.MultiSlice` for two-dimensional encoding, where each slice is a problem of its own, and `MRIReco.Volume`
 #   for three-dimensional encoding,
 # - optionally, methods that tell MRIReco.jl how the problem differs from the built-in ones.
 #
-# MRIReco re-exports the macros `@parameter` and `@reconstruction` of
+# MRIReco re-exports the macro `@reconstruction` of
 # [AbstractImageReconstruction.jl](https://juliaimagerecon.github.io/AbstractImageReconstruction.jl/dev/), the
-# functions of Tomograph.jl and Tomograms.jl, and the schedulers of
+# functions of TomographicProblems.jl and Tomograms.jl, and the schedulers of
 # [OhMyThreads.jl](https://github.com/JuliaFolds2/OhMyThreads.jl). MRISimulation exports a function `numContrasts` of
 # its own, so we only import `simulation` from it:
 
@@ -26,18 +25,18 @@ using MRIReco, CairoMakie
 using MRISimulation: simulation
 using ImageUtils: shepp_logan
 
-# ## The Parameters
+# ## The Algorithm
 #
-# The parameters of an iterative reconstruction are a subtype of `AbstractIterativeRecoParameters` with the fields
-# `reconSize`, `arrayType`, `scheduler` and `solverParams`, which the shared part of the reconstruction uses, see
-# [`AbstractIterativeRecoParameters`](@ref). We give them the types of the built-in parameters, so that a plan of the
-# reconstruction can be saved, add the encoding and the weighting of the built-in types, and give all fields
-# defaults:
+# An iterative reconstruction is a subtype of `AbstractIterativeMRIRecoAlgorithm` with the fields `reconSize`,
+# `arrayType`, `scheduler` and `solverParams`, which the shared part of the reconstruction uses, see
+# [`AbstractIterativeMRIRecoAlgorithm`](@ref). Further fields hold the other steps, here the encoding and the weighting
+# of the built-in types. We give the fields the types of the built-in reconstructions, so that a plan of the
+# reconstruction can be saved, and defaults:
 
-@parameter struct JointRepetitionParameters{
+@reconstruction struct JointRepetitionReconstruction{
         RS <: Union{Nothing, NTuple{D, Int} where D}, AT <: AbstractArray, SC <: Union{Nothing, Symbol, Scheduler},
         E <: AbstractMRIRecoEncodingParameters, W <: AbstractMRIRecoWeightingParameters,
-        S <: LeastSquaresSolverParameter} <: AbstractIterativeRecoParameters
+        S <: LeastSquaresSolverParameter} <: AbstractIterativeMRIRecoAlgorithm
     reconSize::RS = nothing
     arrayType::Type{AT} = Array
     scheduler::SC = nothing
@@ -46,36 +45,29 @@ using ImageUtils: shepp_logan
     solverParams::S = LeastSquaresSolverParameter()
 end
 
-# The algorithm type holds the parameters:
-
-@reconstruction mutable struct JointRepetitionReconstruction{P <: JointRepetitionParameters} <:
-                               AbstractIterativeMRIRecoAlgorithm
-    @parameter parameter::P
-end
-
 # ## The Problem
 #
 # The method for two-dimensional encoding returns the domain of the image and the subproblems. The domain is that of
-# the built-in types, with the dimensions x, y, z, echo, coil and repetition. Tomograph's `@separable` states the
-# subproblems: each `@separate` line separates the problem along a dimension, and the statements after it run once
-# per subproblem of that dimension. The dimensions that are not separated, here x, y and repetition, form the unknown
-# of a subproblem. The last expression is the data term of a subproblem: the encoding operator `A`, its normal
-# operator `AHA` and the data `b`. `@storage` is the vector type of the reconstruction, here `Vector{ComplexF64}`, in
-# which the data and the operators are built.
+# the built-in types, with the dimensions x, y, z, echo, coil and repetition. `@separable` of TomographicProblems states
+# the subproblems: each `@separate` line separates the problem along a dimension, and the statements after it run once
+# per subproblem of that dimension. The dimensions that are not separated, here x, y and repetition, form the unknown of
+# a subproblem. The last expression is the data term of a subproblem: the encoding operator `A`, its normal operator
+# `AHA` and the data `b`. `@storage` is the vector type of the reconstruction, here `Vector{ComplexF64}`, in which the
+# data and the operators are built.
 #
 # The unknown holds the images of all repetitions, one after the other. The encoding operator is therefore a
 # block-diagonal operator with one block per repetition, the encoding of the echo, weighted with the square roots of
-# the density compensation factors of all repetitions, and the data are the weighted samples of all repetitions. The encoding parameters
-# return the encoding operators of all echoes of a slice:
+# the density compensation factors of all repetitions, and the data are the weighted samples of all repetitions. The
+# encoding parameters return the encoding operators of all echoes of a slice:
 
-function (params::JointRepetitionParameters)(algo::JointRepetitionReconstruction, acqData::AcquisitionData,
-                                             ::MRIReco.MultiSlice, reconSize::NTuple)
+function MRIReco.iterativeProblem(algo::JointRepetitionReconstruction, acqData::AcquisitionData, ::MRIReco.MultiSlice,
+                                  reconSize::NTuple)
     numRep = numRepetitions(acqData)
-    weights = params.weightingParams(acqData, reconSize)
+    weights = algo.weightingParams(acqData, reconSize)
     subproblems = @separable begin
         @separate z in 1:numSlices(acqData)
         S = @storage
-        F = params.encodingParams(algo, acqData, reconSize, z, S)
+        F = algo.encodingParams(algo, acqData, reconSize, z, S)
         @separate echo in 1:numContrasts(acqData)
         w = convert(S, weights[echo])
         W = WeightingOp(eltype(S); weights = repeat(w, numRep))
@@ -93,7 +85,7 @@ end
 # above their `@separate` line, which is safe because they run one after another: only the dimensions of
 # `MRIReco.paralleldims` (see below) run in parallel.
 #
-# The problem statement follows a few rules, which Tomograph checks when it builds the subproblems:
+# The problem statement follows a few rules, which TomographicProblems checks when it builds the subproblems:
 #
 # - The unknown of a subproblem consists of the dimensions of the domain that are not separated, in the order of the
 #   domain, here x, y and repetition. The columns of the operator follow this order, with the first dimension
@@ -133,7 +125,7 @@ numRepetitions(acqData)
 regParams = RegularizationParameters(penalties = [TV(0.01; dims = (:x, :y, :repetition))])
 solverParams = LeastSquaresSolverParameter(solver = ADMM, iterations = 30, regParams = regParams,
                                            normalizeReg = MeasurementBasedNormalization())
-algo = JointRepetitionReconstruction(JointRepetitionParameters(reconSize = (N, N), solverParams = solverParams))
+algo = JointRepetitionReconstruction(; reconSize = (N, N), solverParams)
 image = reconstruct(algo, acqData)
 size(image)
 
@@ -155,6 +147,9 @@ fig
 #   line, with the volume as slice 1 of the data. `MRIReco.paralleldims` of the type for `MRIReco.Volume` is then
 #   `()`, since the default `(:repetition,)` names a dimension this type does not separate along; with `()`, the
 #   subproblems run one after another. The image size `reconSize` then has three entries.
-# - MRIReco.jl passes the solved image to `params(algo, acqData, image)` before it returns it. By default this returns
-#   the image; a method for the parameters of the type post-processes it.
-# - Tomograph's documentation describes `@separable`, the domains and the data terms in detail.
+# - MRIReco.jl passes the solved image to `MRIReco.postprocess(algo, acqData, image)` before it returns it. By default
+#   this returns the image; a method for the type post-processes it.
+# - A reconstruction with other processing steps adds fields for them, for example a motion correction that
+#   `MRIReco.iterativeProblem` applies to the data. One that does not solve a single problem has a method of
+#   `AbstractImageReconstruction.perform` instead.
+# - The documentation of TomographicProblems describes `@separable`, the domains and the data terms in detail.

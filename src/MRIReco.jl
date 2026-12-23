@@ -5,7 +5,7 @@ using Reexport
 @reexport using MRIBase
 @reexport using MRIOperators
 @reexport using RegularizedLeastSquares
-@reexport using Tomograph
+@reexport using TomographicProblems
 @reexport using AbstractImageReconstruction
 @reexport using AbstractImageReconstruction.StructUtils
 @reexport using AbstractImageReconstruction.ScopedValues
@@ -27,6 +27,7 @@ include("Algorithms/Algorithms.jl")
 include("Reconstruction/Reconstruction.jl")
 
 function __init__()
+  addplans!(MRI(), DEFAULT_PLANS_PATH)
   if Threads.nthreads() > 1
     BLAS.set_num_threads(1)
   elseif Sys.iswindows()

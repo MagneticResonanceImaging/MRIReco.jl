@@ -13,7 +13,8 @@ abstract type SolverParameters <: AbstractMRIRecoParameters end
     RegularizationParameters{P, C, S} <: AbstractImageReconstructionParameters
 
 The penalties and constraints of an iterative reconstruction, as terms of
-[Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), and the sparsifying transforms of the penalties.
+[TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), and the sparsifying transforms of
+the penalties.
 
 # Fields
 * `penalties::P` - Penalties such as `L2(λ)`, `L1(λ)`, `TV(λ; dims = (:x, :y))` or `Transformed(W, L1(λ))`, as a
@@ -32,8 +33,8 @@ The penalties and constraints of an iterative reconstruction, as terms of
                        for `"multiEcho"` and `"multiCoilMultiEcho"`, one per basis function for
                        `"multiCoilMultiEchoSubspace"`, and one for the others. A vector for the first penalty alone
                        is therefore nested, `[[W1, W2]]`.
-                     With `nothing` (the default), no penalty has a transform; `nothing`, `""`, `"nothing"` or a
-                     missing entry at the end leaves a penalty without one. Penalties that act along named
+                     With `nothing` (the default), no penalty has a transform; `""`, `nothing` or a missing entry at
+                     the end leaves a penalty without one. A vector of names and `""` can be saved with a plan. Penalties that act along named
                      dimensions (`TV`, `L21`, `LLR`, `PlugAndPlay`) take no transform. For an operator on the whole
                      unknown of a subproblem, with all echoes or basis functions, give `Transformed(W, L1(λ))` in
                      `penalties` instead.
@@ -53,7 +54,7 @@ RegularizationParameters(penalties = [L1(1e-3)], sparseTrafo = "Wavelet")
 
 # L1 of the wavelet coefficients and TV along x and y, nonnegative real values
 RegularizationParameters(penalties = [L1(1e-3), TV(1e-4; dims = (:x, :y))], constraints = [PositiveProjection()],
-                         sparseTrafo = ["Wavelet", nothing])
+                         sparseTrafo = ["Wavelet", ""])
 
 # a Haar wavelet transform of your own, built for each image and subproblem
 haar(S, reconSize) = WaveletOp(eltype(S); shape = reconSize, wt = wavelet(WT.haar), S)
@@ -73,18 +74,17 @@ RegularizationParameters(penalties = (S, reconSize) -> [Transformed(DCTOp(eltype
 end
 
 """
-    (params::RegularizationParameters)(algo, acqData, reconSize, S) -> penalties
+    (params::RegularizationParameters)(algo, reconSize, n, S) -> penalties
 
 The penalties of the reconstruction, each with its transform from `sparseTrafo` if it has one, built for the storage
-type `S`. A transform acts on one image of size `reconSize`; for a reconstruction that solves for
-`MRIReco.numimages` images at once, it is a block-diagonal operator with one transform per image. Names and functions
-are called for each image; the transforms are checked against the number and the size of the images.
+type `S`. A transform acts on one image of size `reconSize`; for a reconstruction that solves for `n` images at once
+(see `MRIReco.numimages`), it is a block-diagonal operator with one transform per image. Names and functions are called
+for each image; the transforms are checked against the number and the size of the images.
 """
-function (params::RegularizationParameters)(algo::AbstractIterativeMRIRecoAlgorithm, acqData::AcquisitionData,
-                                            reconSize::NTuple, S)
+function (params::RegularizationParameters)(algo::Type{<:AbstractIterativeMRIRecoAlgorithm}, reconSize::NTuple, n::Int,
+                                            S)
   penalties = buildpenalties(params.penalties, S, reconSize)
   entries = transformentries(params.sparseTrafo, length(penalties))
-  n = numimages(algo, acqData)
   return [isnothing(entry) ? q : Transformed(penaltytransform(q, entry, algo, n, reconSize, S), q)
           for (q, entry) in zip(penalties, entries)]
 end
@@ -111,10 +111,10 @@ const ImagePenalty = Union{TV, L21, LLR, PlugAndPlay}
 # the transform of penalty `q`: one per image, each built separately if it is a name or a function, in a DiagOp if
 # there are several images
 function penaltytransform(q, entry, algo, n::Int, reconSize::NTuple, S)
-  reco = nameof(typeof(algo))
+  reco = nameof(algo)
   if q isa ImagePenalty
     throw(ArgumentError("$reco: the penalty $(nameof(typeof(q))) acts along named dimensions of the image and takes " *
-                        "no sparsifying transform; leave its entry of `sparseTrafo` `nothing`"))
+                        "no sparsifying transform; leave its entry of `sparseTrafo` empty"))
   end
   # names and functions build one transform per image, an operator is the transform of one image
   entries = entry isa AbstractVector ? entry :
@@ -155,14 +155,14 @@ The solver of an iterative reconstruction, its options and its [`RegularizationP
 
 # Type Parameters
 * `SL` - Solver: a solver type of RegularizedLeastSquares.jl, such as `ADMM`, `CGNR`, `FISTA`, `POGM`, `OptISTA` or
-         `SplitBregman`, or a solver spec type of Tomograph.jl, such as `FISTASpec`
+         `SplitBregman`, or a solver spec type of TomographicProblems.jl, such as `FISTASpec`
 * `R` - RegularizationParameters type
 * `T` - Floating-point type of `rho` and the tolerances
 
 # Fields
 Except for `solver` and `regParams`, a field is an option of the solver of the same name. Options that are `nothing`
 and options the solver does not have are left out, and the solver uses its own default, see
-[`Tomograph.solverspec`](https://github.com/JuliaImageRecon/Tomograph.jl).
+[`TomographicProblems.solverspec`](https://github.com/JuliaImageRecon/TomographicProblems.jl).
 * `solver::Type{SL}` - Solver (default: `ADMM`)
 * `regParams::R` - Penalties, constraints and transforms (default: `RegularizationParameters()`)
 * `normalizeReg::AbstractRegularizationNormalization` - Scaling of the weights λ of the penalties:
@@ -186,7 +186,7 @@ params = LeastSquaresSolverParameter(solver = FISTA, iterations = 100,
   regParams = RegularizationParameters(penalties = [L1(1e-3)], sparseTrafo = "Wavelet"))
 
 params = LeastSquaresSolverParameter(solver = ADMM, rho = 1e-1,
-  regParams = RegularizationParameters(penalties = [L1(1e-3), L2(1e-4)], sparseTrafo = ["Wavelet", nothing]))
+  regParams = RegularizationParameters(penalties = [L1(1e-3), L2(1e-4)], sparseTrafo = ["Wavelet", ""]))
 ```
 """
 @parameter constructor = false struct LeastSquaresSolverParameter{SL, R <: RegularizationParameters,
@@ -246,18 +246,18 @@ function LeastSquaresSolverParameter(;
 end
 
 """
-    (params::LeastSquaresSolverParameter)(algo, acqData, reconSize) -> (spec, penalties, constraints)
+    (params::LeastSquaresSolverParameter)(algo, reconSize, n) -> (spec, penalties, constraints)
 
-The solver spec of Tomograph.jl with the options of `params`, and the penalties and constraints of `regParams`. The
-penalties are a function of the Tomograph context, which builds them, with their transforms, for each subproblem and
-its storage: a transform such as the wavelet transform keeps buffers and must not be shared by subproblems that run
-in parallel.
+The solver spec of TomographicProblems.jl with the options of `params`, and the penalties and constraints of
+`regParams` for `n` images of size `reconSize`. The penalties are a function of the TomographicProblems context, which
+builds them, with their transforms, for each subproblem and its storage: a transform such as the wavelet transform keeps
+buffers and must not be shared by subproblems that run in parallel.
 """
-function (params::LeastSquaresSolverParameter{SL})(algo::AbstractIterativeMRIRecoAlgorithm, acqData::AcquisitionData,
-                                                   reconSize::NTuple) where SL
-  spec = Tomograph.solverspec(SL; params.normalizeReg, params.iterations, params.rho, params.iterationsInner,
-                              params.iterationsCG, params.absTol, params.relTol, params.tolInner, params.verbose,
-                              params.restart, params.vary_rho)
-  penalties = ctx -> params.regParams(algo, acqData, reconSize, storage(ctx))
+function (params::LeastSquaresSolverParameter{SL})(algo::Type{<:AbstractIterativeMRIRecoAlgorithm}, reconSize::NTuple,
+                                                   n::Int) where SL
+  spec = TomographicProblems.solverspec(SL; params.normalizeReg, params.iterations, params.rho,
+                                        params.iterationsInner, params.iterationsCG, params.absTol, params.relTol,
+                                        params.tolInner, params.verbose, params.restart, params.vary_rho)
+  penalties = ctx -> params.regParams(algo, reconSize, n, storage(ctx))
   return spec, penalties, collect(params.regParams.constraints)
 end

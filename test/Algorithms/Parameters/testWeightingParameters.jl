@@ -68,9 +68,9 @@ function testWeightingParameters(arrayType=Array, T=Float64)
       function reco(weightingParams)
         solverParams = LeastSquaresSolverParameter(solver = CGNR, iterations = 3, regParams = RegularizationParameters(
                                                    penalties = [L2(T(1e-3))]))
-        params = StandardIterativeParameters(; reconSize = shape, encodingParams = EncodingParameters(),
-                                             weightingParams, solverParams)
-        return reconstruct(StandardReconstruction(params), acqData)
+        algo = StandardReconstruction(; reconSize = shape, encodingParams = EncodingParameters(), weightingParams,
+                                      solverParams)
+        return reconstruct(algo, acqData)
       end
       uniform = UniformWeightingParameters()
       same = reco(CustomWeightingParameters(; weights = uniform(acqData, shape)))

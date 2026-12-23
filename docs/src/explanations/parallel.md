@@ -1,6 +1,6 @@
 # [Parallel Execution](@id parallel-execution)
 
-An iterative reconstruction of MRIReco.jl is a problem of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl). The problem consists of independent subproblems: the slices and repetitions, and depending on the reconstruction type also the echoes and coils, are reconstructed separately, see the reconstruction types in [Reconstruction as an Inverse Problem](@ref inverse-problem). Tomograph.jl solves the subproblems and runs those along some of these dimensions in parallel tasks.
+An iterative reconstruction of MRIReco.jl is a problem of [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl). The problem consists of independent subproblems: the slices and repetitions, and depending on the reconstruction type also the echoes and coils, are reconstructed separately, see the reconstruction types in [Reconstruction as an Inverse Problem](@ref inverse-problem). TomographicProblems.jl solves the subproblems and runs those along some of these dimensions in parallel tasks.
 
 ## What Runs in Parallel
 

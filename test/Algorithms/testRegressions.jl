@@ -1,5 +1,5 @@
-# Reconstructions that failed or gave wrong results before the iterative reconstructions were moved to Tomograph.jl;
-# the testsets name the issues.
+# Reconstructions that failed or gave wrong results before the iterative reconstructions were moved to
+# TomographicProblems.jl; the testsets name the issues.
 
 function regressionData(N = 24, nCoils = 4)
   x = ComplexF64[hypot(i - N / 2, j - N / 2) < N / 3 for i in 1:N, j in 1:N]
@@ -43,11 +43,11 @@ function testRegressions()
     function subspace(inner)
       solverParams = LeastSquaresSolverParameter(solver = CGNR, iterations = 20,
                                                  regParams = RegularizationParameters(penalties = [L2(1e-8)]))
-      params = MultiCoilIterativeParameters(; reconSize = (N, N), solverParams,
-                                            coilParams = CoilParameters(; senseMaps = maps),
-                                            encodingParams = SubspaceEncodingParameters(; inner, basis),
-                                            weightingParams = UniformWeightingParameters())
-      return reconstruct(MultiCoilMultiEchoSubspaceReconstruction(params), data)
+      algo = MultiCoilMultiEchoSubspaceReconstruction(; reconSize = (N, N), solverParams,
+                                                      coilParams = CoilParameters(; senseMaps = maps),
+                                                      encodingParams = SubspaceEncodingParameters(; inner, basis),
+                                                      weightingParams = UniformWeightingParameters())
+      return reconstruct(algo, data)
     end
     E = encodingOp_multiEcho_parallel(data, (N, N), maps)
     @test subspace(CustomEncodingParameters(; encodingOps = [E])) ≈ subspace(EncodingParameters())

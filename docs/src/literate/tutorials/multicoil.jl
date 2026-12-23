@@ -148,8 +148,8 @@ showimages([image[detail...] for image in images],
 # - [Iterative Reconstruction](@ref iterative-reconstruction) shows how the weight λ changes the result.
 # - [Signal Model and Encoding Operators](@ref signal-model) explains how the coil sensitivities enter the encoding
 #   operator.
-# - The documentation of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl) describes the regularization
-#   terms and constraints, and that of
+# - The documentation of [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl) describes
+#   the regularization terms and constraints, and that of
 #   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
 # - [Estimate Coil Sensitivities with ESPIRiT](@ref estimate-coil-sensitivities) shows how to choose the calibration
 #   region and mask voxels without signal, [Compress Multi-Coil Data](@ref coil-compression) how to reduce the number

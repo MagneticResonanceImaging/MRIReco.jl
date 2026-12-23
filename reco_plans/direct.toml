@@ -1,6 +1,6 @@
-_module = "MRIReco"
-_type = "RecoPlan{DirectMRIReco}"
+modality = "MRI"
+syntax = 1
+version = "0.1.0"
 
-[parameter]
-_module = "MRIReco"
-_type = "RecoPlan{DirectMRIRecoParameter}"
+[plan]
+_type = "MRIReco.DirectMRIReco"

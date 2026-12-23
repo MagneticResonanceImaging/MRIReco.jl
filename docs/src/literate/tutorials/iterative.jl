@@ -74,9 +74,10 @@ showimages([referenceImage, samplingMask, directImage],
 # where $\mathbf{b}$ contains the measured samples, the encoding operator $\mathbf{E}$ maps an image $\mathbf{x}$ to
 # these samples, here by a Fourier transform followed by the undersampling, and $\mathrm{R}$ is a regularization term.
 # The regularization terms, such as `L2` and `TV`, come from
-# [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), which states and solves the problem, and the
-# solvers from [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/);
-# `using MRIReco` loads both.
+# [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), which states and solves the
+# problem, and the solvers from
+# [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/); `using MRIReco`
+# loads both.
 #
 # We first use CGNR, the conjugate gradient method applied to the normal equations, with a small $\ell_2$
 # regularization, which penalizes $\lVert \mathbf{x} \rVert_2^2$ with a weight set by λ:
@@ -144,7 +145,7 @@ showimages(images, ["λ = $λ, NRMSD $(deviation(image))"
 # iteration:
 
 params[:penalties] = [TV(0.03; dims = (:x, :y), iterationsTV = 50), L1(0.01)]
-params[:sparseTrafo] = [nothing, "Wavelet"]
+params[:sparseTrafo] = ["", "Wavelet"]
 params[:constraints] = [RealProjection()]
 reconstructed = reconstruction(acqDataSub, params)
 imageCombined = abs.(reconstructed[:, :, 1, 1, 1, 1])
@@ -160,9 +161,9 @@ all(isreal, reconstructed)
 #
 # - [Reconstruction as an Inverse Problem](@ref inverse-problem) explains the problem in more detail, with the weighting
 #   of the samples and the normalization of λ. The documentation of
-#   [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl) describes the regularization terms and constraints,
-#   and that of [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the
-#   solvers.
+#   [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl) describes the regularization
+#   terms and constraints, and that of
+#   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
 # - With several coils, `"standard"` reconstructs the image of each coil separately.
 #   [Multi-Coil Reconstruction](@ref multicoil-reconstruction) shows how the reconstruction type `"multiCoil"`
 #   uses the coil sensitivities to reconstruct a single image from all coils.

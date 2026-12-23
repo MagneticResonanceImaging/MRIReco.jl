@@ -23,8 +23,8 @@ plan = MRIRecoPlan("standard")
 # parameters. A parameter can also be set at its place in the plan:
 
 setAll!(plan; solver = CGNR, penalties = [L2(1e-3)])
-plan.parameter.solverParams.iterations = 10
-plan.parameter.solverParams
+plan.solverParams.iterations = 10
+plan.solverParams
 
 # `MRIRecoPlan` takes values as keyword arguments as well, for example `MRIRecoPlan("standard"; solver = CGNR)`.
 # Parameters without a value take their defaults when the plan is built. A few, such as the coil sensitivities of
@@ -74,25 +74,35 @@ isapprox(uniform, reconstruction(acqData, params); rtol = 1e-6)
 #
 # A plan without parameter values, like the plans in the folder `reco_plans` of MRIReco.jl, serves as the template of
 # a reconstruction type. `clear!` removes the values and keeps the structure, that is, the nested plans, and
-# `savePlan` writes the plan to a TOML file. After [`addMRIRecoPlanPath`](@ref) with the folder of the file, the new
-# type can be used by the name of the file without `.toml`:
+# `savePlan` writes the plan to a TOML file. After `addplans!` with the modality [`MRI`](@ref) of MRIReco and the folder
+# of the file, the new type can be used by the name of the file without `.toml`:
 
 clear!(plan)
 dir = mktempdir()
 savePlan(joinpath(dir, "uniformStandard.toml"), plan)
-addMRIRecoPlanPath(dir)
+addplans!(MRI(), dir)
 uniformLoaded = reconstruct("uniformStandard", acqData; reconSize = (N, N), solver = CGNR,
                             penalties = [L2(1e-3)], iterations = 10)
 isapprox(uniformLoaded, uniform; rtol = 1e-6)
 
-# `reconstruction` takes the name as `:reco` as well, and the path of the file works without `addMRIRecoPlanPath`.
+# `reconstruction` takes the name as `:reco` as well, and the path of the file works without `addplans!`.
 # Added folders are searched first, the last one added first, and stay added until Julia is restarted, so a plan file
-# there can also replace a built-in type. [`getMRIRecoPlanList`](@ref) lists the plan files of all folders. A plan
-# with parameter types from another module loads after [`addMRIRecoPlanModule`](@ref) with that module, which has to
-# export the types. Save plans without values, as above, and pass the values when the plan is used: not all values
-# can be saved and loaded yet, for example the solver, the regularization terms and `reconSize`
-# ([#397](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/397)), and `reconstruction` replaces
-# stored values such as `:iterations` with its defaults.
+# there can also replace a built-in type. `plannames(MRI())` lists the plans of all folders. A plan with parameter types
+# from another module is saved and loaded after `addmodule!(MRI(), module)` with that module.
+#
+# ## Saving a Configured Reconstruction
+#
+# A plan is saved with the values that are set, such as the solver, the penalties and `reconSize`. The loaded plan
+# gives the same image:
+
+configured = MRIRecoPlan("standard"; reconSize = (N, N), solver = CGNR, penalties = [L2(1e-3)], iterations = 10)
+savePlan(joinpath(dir, "configured.toml"), configured)
+reconstruct("configured", acqData) ≈ image
+
+# Keyword arguments replace the saved values, for example `reconstruct("configured", acqData; iterations = 20)`.
+# `reconstruction` replaces saved values such as `:iterations` with its defaults, so a configured plan is used with
+# `reconstruct`. Operators of your own, for example in `sparseTrafo`, can't be saved: save the plan without them
+# and set them after loading it.
 #
 # ## Implementing a Part of Your Own
 #
@@ -137,7 +147,7 @@ reconstruct(build(ownPlan), acqData) ≈ image
 # that no other parameter of the plan has:
 
 setAll!(ownPlan; exponent = 0.5)
-ownPlan.parameter.weightingParams
+ownPlan.weightingParams
 
 # `reconstruction` takes an object of the type as `:weightingParams`. `:densityWeighting = false` from above would
 # replace it and is removed first. Both ways compute the same image, which now differs from the one with the density
@@ -148,9 +158,9 @@ params[:weightingParams] = PartialDensityWeightingParameters(exponent = 0.5)
 partial = reconstruct(build(ownPlan), acqData)
 (partial ≈ reconstruction(acqData, params), partial ≈ image)
 
-# For weights that are fixed numbers, the key `:weights` is enough; a type
-# computes them for the data that the plan is applied to. A plan with the type is saved like the one above and, for a
-# type that a script defines, loads after `addMRIRecoPlanModule(Main)`.
+# For weights that are fixed numbers, the key `:weights` is enough; a type computes them for the data that the plan is
+# applied to. A plan with the type is saved and loaded like the ones above, for a type that a script defines, after
+# `addmodule!(MRI(), Main)`.
 #
 # The penalties take objects of your own without a new type: an operator in `Transformed`, see
 # [Use a Custom Sparsifying Transform](@ref custom-transform), and a denoiser in `PlugAndPlay`, see

@@ -21,7 +21,7 @@ A plan for each reconstruction type is stored in `reco_plans/` and can be loaded
 
 ```@autodocs
 Modules = [MRIReco]
-Pages = ["Algorithms/Algorithms.jl", "Algorithms/Storage.jl", "Algorithms/Direct.jl"]
+Pages = ["Algorithms/Algorithms.jl", "Algorithms/Plans.jl", "Algorithms/Direct.jl"]
 Private = false
 ```
 

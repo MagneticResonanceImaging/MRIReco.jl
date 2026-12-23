@@ -6,8 +6,9 @@
 # can serve as the prior, including one without a known cost function such as a trained neural network, with which
 # PnP outperformed compressed sensing in the MRI experiments of
 # [Ahmad et al. (2020)](https://doi.org/10.1109/MSP.2019.2949470).
-# The penalty `PlugAndPlay(w, denoiser)` of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl), which
-# `params[:penalties]` takes like any other penalty, is such a prior. The solvers of
+# The penalty `PlugAndPlay(w, denoiser)` of
+# [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), which `params[:penalties]` takes
+# like any other penalty, is such a prior. The solvers of
 # [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) apply it as their
 # term `PnPRegularization` (see its
 # [how-to](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/generated/howto/plug-and-play/)). This

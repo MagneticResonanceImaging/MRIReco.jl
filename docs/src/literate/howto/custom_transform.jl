@@ -3,8 +3,9 @@
 # The iterative reconstructions can apply a penalty of `params[:penalties]` to a transform of the image instead of the
 # image itself, as described in [Reconstruction as an Inverse Problem](@ref inverse-problem). For the wavelet transform,
 # `params[:sparseTrafo] = "Wavelet"` selects it by name. Any other transform `W` takes the place of the name, and
-# the penalty becomes `Transformed(W, L1(λ))` of [Tomograph.jl](https://github.com/JuliaImageRecon/Tomograph.jl),
-# the penalty $\lambda \lVert \mathbf{W}\mathbf{x} \rVert_1$, for an operator `W` of
+# the penalty becomes `Transformed(W, L1(λ))` of
+# [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), the penalty
+# $\lambda \lVert \mathbf{W}\mathbf{x} \rVert_1$, for an operator `W` of
 # [LinearOperatorCollection.jl](https://github.com/JuliaImageRecon/LinearOperatorCollection.jl) or an operator of your
 # own, which [LinearOperators.jl](https://jso.dev/LinearOperators.jl/stable/) helps to build. `using MRIReco` loads
 # these packages. The example reconstructs a phantom from 48 simulated radial profiles, too few for a good

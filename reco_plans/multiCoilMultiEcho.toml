@@ -1,26 +1,21 @@
-_module = "MRIReco"
-_type = "RecoPlan{MultiCoilMultiEchoReconstruction}"
+modality = "MRI"
+syntax = 1
+version = "0.1.0"
 
-[parameter]
-_module = "MRIReco"
-_type = "RecoPlan{MultiCoilIterativeParameters}"
+[plan]
+_type = "MRIReco.MultiCoilMultiEchoReconstruction"
 
-    [parameter.weightingParams]
-    _module = "MRIReco"
-    _type = "RecoPlan{DensityWeightingParameters}"
+    [plan.weightingParams]
+    _type = "MRIReco.DensityWeightingParameters"
 
-    [parameter.encodingParams]
-    _module = "MRIReco"
-    _type = "RecoPlan{EncodingParameters}"
+    [plan.encodingParams]
+    _type = "MRIReco.EncodingParameters"
 
-    [parameter.coilParams]
-    _module = "MRIReco"
-    _type = "RecoPlan{CoilParameters}"
+    [plan.coilParams]
+    _type = "MRIReco.CoilParameters"
 
-    [parameter.solverParams]
-    _module = "MRIReco"
-    _type = "RecoPlan{LeastSquaresSolverParameter}"
+    [plan.solverParams]
+    _type = "MRIReco.LeastSquaresSolverParameter"
 
-        [parameter.solverParams.regParams]
-        _module = "MRIReco"
-        _type = "RecoPlan{RegularizationParameters}"
+        [plan.solverParams.regParams]
+        _type = "MRIReco.RegularizationParameters"
