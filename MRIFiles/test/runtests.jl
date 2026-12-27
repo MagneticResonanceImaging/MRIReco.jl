@@ -12,3 +12,4 @@ const tmpdir  = @get_scratch!("tmp")
 
 include("testBrukerFile.jl")
 include("testISMRMRD.jl")
+include("testSiemens.jl")
