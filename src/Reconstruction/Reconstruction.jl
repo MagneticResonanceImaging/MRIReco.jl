@@ -71,3 +71,5 @@ function reconstruction(acqData::AcquisitionData, recoParams::Dict, filename::St
     return I
   end
 end
+
+include("CoilReconstruction.jl")

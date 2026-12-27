@@ -15,6 +15,7 @@ arrayTypes = areTypesDefined ? arrayTypes : [Array] # , JLArray]
   include("testTools.jl")
   include("testIO.jl")
   include("testReconstruction.jl")
+  include("testCoilReconstruction.jl")
   include("testSpecificApplications.jl")
   include("Algorithms/testAlgorithms.jl")
 end

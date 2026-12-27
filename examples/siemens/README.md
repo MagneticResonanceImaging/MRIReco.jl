@@ -64,6 +64,42 @@ For a VD/VE measurement with an explicit mode 2 trapezoid and a matching ADC cou
 
 The numbers above are illustrative. The trapezoidal model integrates gradient area to the ADC midpoint. Supply verified per-readout angles, signed rate, initial radius, ramp and timing in seconds. Pass the result via `RawAcquisitionData(f; trajectory=ramped, encodedSize=(128,128), encodedFOV=(140,140,10))` for a matching acquisition. Automatic Cartesian conversion rejects Pulseq hints and recognized regridding modes. There is no universal inference of missing angles, delays, echo assignments or actual gradient trajectories.
 
+## Compare RSS, SENSE and compressed sensing
+
+Use the same interface for Cartesian 2D slices, Cartesian 3D volumes and radial UTE. Start with one of the two acquisitions above. The method uses the trajectory and sampling mask in the acquisition. All three outputs have a single coil axis.
+
+```julia
+rss = reconstruction(acq, :rss)
+maps = coilMapsFromDirect(acq)
+sense = reconstruction(acq, :sense; senseMaps=maps, λ=0.001, iterations=6)
+cs = reconstruction(acq, :cs; senseMaps=maps, λ=0.01,
+                    iterations=4, iterationsCG=3, iterationsTV=5)
+```
+
+RSS combines the magnitude of the direct per-coil images. CG-SENSE uses an L2 penalty and CS uses ADMM with total variation over the encoded dimensions. Both iterative paths preserve complex output. A Cartesian 3D acquisition uses a 3D encoding operator and 3D TV. If working with an array of independent Cartesian slices, use `AcquisitionData(kspace; enc2D=true)` to avoid encoding across slices.
+
+The default sensitivity estimate smooths the complex coil images of the first contrast and repetition before normalizing. Use independently calibrated maps when available. Reuse the same maps across echoes if comparing phase. The iteration counts above are short examples, not convergence criteria. Compare magnitudes on a shared scale and tune the regularization for each dataset. A full 3D reconstruction with many coils can require several GiB of memory.
+
+### Save the three reconstructions
+
+Each command takes a private input file and writes three NPY arrays into a separate output directory. RSS is real, SENSE and CS are complex. Add a one-based measurement index as the last argument if selection is ambiguous.
+
+```shell
+julia --project=siemens-env examples/siemens/compare.jl t1 t1.dat results-t1
+julia --project=siemens-env examples/siemens/compare.jl ute ute.dat results-ute ktraj.npz
+```
+
+### Optional 3D Cartesian TV refinement
+
+Install FFTW in the example environment with `using Pkg; Pkg.add("FFTW")`. Use the T1 acquisition, sensitivities and complex CS result from the comparison above. This research example takes proximal gradient steps with the measured k-space mask and isotropic complex total variation over the three spatial axes. It streams coils to reduce peak memory. The fraction multiplies the 99.7th percentile magnitude of the initial volume and is distinct from the ADMM parameter.
+
+```julia
+include("examples/siemens/t1_tv.jl")
+refined = cartesian_tv3d(acq, maps, parent(cs); fraction=0.012, iterations=3, inner=6)
+```
+
+Use only a single Cartesian 3D series with pointwise normalized maps. Compare the original and refined magnitude at the same display scale. Strong regularization can change small structures.
+
 ## Attribution
 
 Siemens reader contribution from the **Millennium Institute for Intelligent Healthcare Engineering (iHEALTH)**, Santiago, Chile. The associated research received support from ANID through the Millennium Science Initiative Program (IC120002) and FONDECYT Regular grants 1230666, 1231268 and 1241091. Additional support came from the Escuela de Ingeniería Informática, Universidad de Valparaíso, Chile, through REXE 2552/2023. We acknowledge the Center of Interdisciplinary Biomedical and Engineering Research for Health (MEDING) and iHEALTH.
