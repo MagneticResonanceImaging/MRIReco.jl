@@ -4,7 +4,17 @@ using MRIReco, MRIFiles
 function t1_acquisition(path; measurement=nothing)
     raw = RawAcquisitionData(SiemensFile(path); measurement=measurement)
     raw.params["encodedSize"][3] > 1 || error("Expected 3D encoding")
-    AcquisitionData(raw)
+    a = AcquisitionData(raw)
+    # One gradient-echo readout per excitation. The encoded grid includes
+    # the missing samples before an asymmetric readout.
+    dt = first(raw.profiles).head.sample_time_us * 1f-6
+    all(p -> p.head.sample_time_us == first(raw.profiles).head.sample_time_us,raw.profiles) ||
+        error("Readout spacing varies across profiles")
+    tr = trajectory(a)
+    nx = encodingSize(a)[1]
+    tr.times .= repeat(dt .* (0:nx-1),length(tr.times)÷nx)
+    tr.TE = dt*(nx÷2)
+    a
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

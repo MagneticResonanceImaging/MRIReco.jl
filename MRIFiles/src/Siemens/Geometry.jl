@@ -86,14 +86,17 @@ function MRIBase.RawAcquisitionData(f::SiemensFile; measurement=nothing, traject
     _require(trajectory === :auto && !x.metadata.pulseq && !x.metadata.regrid &&
       get(d,"sKSpace.ucTrajectory",0)==1,"Provide explicit ADC nodes for unknown or non-Cartesian geometry")
     os = get(d,"ReadoutOversamplingFactor",1.0)
+    # 2D protocols can carry unused slab defaults in lPartitions.
+    planar = get(d,"sKSpace.ucDimension",0)==2
+    partitions = planar ? 1 : Int(get(d,"sKSpace.lPartitions",1))
     dims = isnothing(encodedSize) ?
       (Int(field("sKSpace.lBaseResolution")*os),Int(field("sKSpace.lPhaseEncodingLines")),
-       Int(get(d,"sKSpace.lPartitions",1))) : Tuple(encodedSize)
+       partitions) : Tuple(encodedSize)
     _require(length(dims)==3,"Expected three Cartesian dimensions")
     if isnothing(encodedFOV)
       slice = "sSliceArray.asSlice[0]."
       encodedFOV = (field(slice*"dReadoutFOV")*os,field(slice*"dPhaseFOV"),
-        field(slice*"dThickness")*(1+get(d,"sKSpace.dSliceOversamplingForDialog",0)))
+        field(slice*"dThickness")*(planar ? 1 : 1+get(d,"sKSpace.dSliceOversamplingForDialog",0)))
     end
     seen = Set{Tuple{Int,Int}}()
     for (p,(cy,cz)) in zip(ps,x.centers)

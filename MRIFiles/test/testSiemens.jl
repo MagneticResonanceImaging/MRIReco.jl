@@ -2,7 +2,7 @@ using Test, MRIFiles, MRIBase
 
 # A small independent little-endian fixture. No clinical data or scanner export required.
 function synthetic_raid(path; duplicate=false, packed=false, missing_end=false,
-                        ramp=false, pulseq=false, badlength=false, measurements=1, reverse=false)
+                        planar=false, ramp=false, pulseq=false, badlength=false, measurements=1, reverse=false)
   io = IOBuffer()
   header = """
   sKSpace.lBaseResolution = 4
@@ -15,6 +15,13 @@ function synthetic_raid(path; duplicate=false, packed=false, missing_end=false,
   sRXSPEC.alDwellTime[0] = 2000
   """
   pulseq && (header *= "Pulseq = 1\n")
+  if planar
+    header = replace(header,"lBaseResolution = 4"=>"lBaseResolution = 2")
+    header *= """
+    sKSpace.ucDimension = 2
+    <ParamDouble."flReadoutOSFactor"> { <Precision> 6 2.000000 }
+    """
+  end
   if ramp
     header *= """
     <ParamLong."alRegridMode"> { 2 }
@@ -30,11 +37,11 @@ function synthetic_raid(path; duplicate=false, packed=false, missing_end=false,
   for flag in (0x20,0x02000000,0x00400000)
     write(io,UInt32(192),zeros(UInt8,36),UInt64(flag),zeros(UInt8,144))
   end
-  for z in 0:1, y in 0:1
+  for z in 0:(planar ? 0 : 1), y in 0:1
     mask = reverse ? 0x01000000 : 0
     write(io,UInt32(320 + (packed ? 0x02000000 : 0)),zeros(UInt8,36),UInt64(mask))
     write(io,UInt16[4,2,y,0,0,z],zeros(UInt8,24),UInt16(2),zeros(UInt8,10),
-          UInt16[1,1],zeros(UInt8,92))
+          UInt16[1,planar ? 0 : 1],zeros(UInt8,92))
     for c in 1:2
       write(io,UInt32(((badlength ? 63 : 64) << 8) | 2),zeros(UInt8,20),UInt16(duplicate ? 1 : c),zeros(UInt8,6))
       write(io,ComplexF32[complex(i+10y+100z,c) for i in 1:4])
@@ -91,6 +98,10 @@ end
     @test_throws ArgumentError RawAcquisitionData(f)
     @test_throws ArgumentError siemensRadialNodes(f,zeros(3);rate=10000)
     @test siemensRadialNodes(f,zeros(4);rate=10000)[1,1:4] ≈ Float32[0.0025,0.02,0.04,0.0575]
+    plane = RawAcquisitionData(synthetic_raid(path;planar=true))
+    @test plane.params["encodedSize"] == [4,2,1]
+    @test plane.params["encodedFOV"] == [80,20,10]
+    @test encodingSize(AcquisitionData(plane)) == (4,2)
     write(path,zeros(UInt8,7))
     @test_throws ArgumentError inspectSiemens(f)
     open(io -> write(io,zeros(UInt8,4),UInt32(1),zeros(UInt8,8),typemax(UInt64),zeros(UInt8,136)),path,"w")

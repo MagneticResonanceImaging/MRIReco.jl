@@ -137,12 +137,10 @@ fig
 #
 # ## Limits
 #
-# - The correction map of 3D data makes the reconstruction fail with a `MethodError`
-#   ([#361](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/361)).
-# - If the map of a slice is spatially constant, for example zero while the other slices have a map, `"nfft"` returns
-#   NaN for this slice, and the other methods fail, except `"leastsquare"` for a constant other than zero
-#   ([#360](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/360)). A map that is zero in every slice is
-#   not used at all.
+# - The default NFFT path supports spatially varying 3D maps. Memory consumption grows with
+#   the number of time segments, samples and voxels. Validate on a small volume first.
+# - Spatially uniform maps use a single temporal factor in the default NFFT path.
+#   An all-zero map bypasses correction.
 # - If all samples have the same time, as for `AcquisitionData` created from a k-space array, `"nfft"` returns NaN
 #   for the whole image, `"leastsquare"` and `"hist"` fail, and `"svd"` fails in some runs
 #   ([#360](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/360)).

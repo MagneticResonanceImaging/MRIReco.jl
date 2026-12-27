@@ -18,7 +18,7 @@ Parameters for computing encoding operators from acquisition data.
 
 # Fields
 All fields are `nothing` by default, and the operator then uses its own default given below.
-- `correctionMap::C` - Complex correction map `z` of two-dimensional data for off-resonance and relaxation, in the
+- `correctionMap::C` - Complex correction map `z` of 2D or 3D data for off-resonance and relaxation, in the
   precision of the data, see [Correct Off-Resonance](@ref correct-off-resonance) (default: none)
 - `method::Union{String, Nothing}` - Approximation of `exp(-z t)`, where `t` is the sampling time, for a map that
   varies within each slice and sampling times that are not all equal: `"nfft"`, `"leastsquare"`, `"hist"`, which

@@ -45,6 +45,9 @@ function siemens_header(io, entry)
     isnothing(v) || get!(fields,key,v)
   end
   os = match(r"ReadoutOversamplingFactor\">\s*\{\s*([0-9.]+)",text)
+  if isnothing(os)
+    os = match(r"flReadoutOSFactor\">\s*\{\s*(?:<Precision>\s*\d+\s+)?([0-9.]+)",text)
+  end
   isnothing(os) || (fields["ReadoutOversamplingFactor"] = parse(Float64,os[1]))
   for m in eachmatch(r"(a(?:fl|l)Regrid(?:Mode|DestSamples|ADCDuration|DelaySamplesTime|RampupTime|FlattopTime|RampdownTime))\">\s*\{\s*(?:<Precision>\s*\d+\s+)?([0-9.eE+-]+)",text)
     value = tryparse(Float64,m[2])

@@ -100,6 +100,24 @@ refined = cartesian_tv3d(acq, maps, parent(cs); fraction=0.012, iterations=3, in
 
 Use only a single Cartesian 3D series with pointwise normalized maps. Compare the original and refined magnitude at the same display scale. Strong regularization can change small structures.
 
+## One Cartesian GRE image
+
+Run `include("examples/siemens/gre.jl")` and `image = gre_image("sample.dat")` for one fully sampled 2D plane. The reader recognizes the Siemens `flReadoutOSFactor` field and ignores unused slab partitions for 2D encoding. The example crops only the oversampled readout axis after RSS combination.
+
+## Optional correction maps
+
+The three presets accept `correctionMap` or its alias `cmap`. For a registered frequency map in Hz with signal convention exp(−i 2π f t), use the following example.
+
+```julia
+z = ComplexF32.(2π * im .* field_hz)
+maps = coilMapsFromDirect(acq; correctionMap=z)
+rss = reconstruction(acq, :rss; correctionMap=z)
+sense = reconstruction(acq, :sense; senseMaps=maps, correctionMap=z)
+cs = reconstruction(acq, :cs; senseMaps=maps, correctionMap=z)
+```
+
+Check map orientation, sign, encoded grid, ADC times and echo reference in seconds. The T1 example assumes one gradient-echo readout per excitation, with the echo at the encoded center. Verify those assumptions for other sequences. The radial example uses nominal sample spacing and a zero time origin at the first sample. The separate FFT-only TV refinement does not support correction maps. Small synthetic 2D and 3D cases were tested. The private study examples used no measured field map.
+
 ## Attribution
 
 Siemens reader contribution from the **Millennium Institute for Intelligent Healthcare Engineering (iHEALTH)**, Santiago, Chile. The associated research received support from ANID through the Millennium Science Initiative Program (IC120002) and FONDECYT Regular grants 1230666, 1231268 and 1241091. Additional support came from the School of Computer Engineering, University of Valparaíso, Chile, through REXE 2552/2023. We acknowledge the Center of Interdisciplinary Biomedical and Engineering Research for Health (MEDING) and iHEALTH.
