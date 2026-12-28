@@ -1,0 +1,53 @@
+const assert=require("node:assert/strict");
+const infer=require("../assets/axis-inference.js");
+const row=(dims,choices,axes="",unit="",group=null)=>({dims,hint:{choices,axes,unit,group}});
+const coords=(axes="",unit="",group=null,d=2)=>({datasets:[row([500,1572,d],["spd","psd"],axes,unit,group)]});
+for(const nc of [1,6,15,21]) {
+  const signal=row([nc,1572,500],["cps","csp","zps","zsp"]);
+  const ambiguous=infer(signal,coords());
+  assert.equal(ambiguous.order,"");
+  assert.equal(ambiguous.unit,"");
+  assert.equal(ambiguous.channels,nc);
+  assert.equal(ambiguous.channelAxis,1);
+  const known=infer(signal,coords("spd","cycles/m"));
+  assert.equal(known.order,"cps");
+  assert.equal(known.layout,"spd");
+  assert.equal(known.unit,"cycles/m");
+  const manual=infer(signal,coords(),{order:"csp"});
+  assert.equal(manual.layout,"psd");
+  assert.equal(infer(signal,coords("spd","cycles/m"),{unit:"rad/m"}).override,true);
+  const volume=infer(signal,coords("spd","cycles/m",null,3));
+  assert.equal(volume.components,3);
+  assert.equal(volume.order,"cps");
+  assert.equal(volume.blocked,true);
+}
+const square=row([64,64],["ps","sp"]);
+assert.equal(infer(square,null).order,"");
+assert.equal(infer(square,null,{order:"ps"}).order,"ps");
+assert.equal(infer(square,coords()).blocked,true);
+const marked=row([500,1572],["sp","ps"],"sp","",0);
+assert.equal(infer(marked,coords("spd","rad/m",1)).groupConflict,true);
+assert.equal(infer(marked,coords("spd","rad/m",0)).group,0);
+assert.equal(infer(marked,coords("psd")).conflict,true);
+assert.equal(infer(marked,coords("psd"),{layout:"spd"}).override,true);
+const many={datasets:[...coords().datasets,...coords().datasets]};
+assert.equal(infer(marked,many).multiple,true);
+assert.equal(infer(marked,many,{keys:"#9"}).multiple,true);
+console.log("Axis review, channels, groups and conflicts passed");
+
+const context={};
+require("node:vm").runInNewContext(require("node:fs").readFileSync(require.resolve("../assets/workspace.js"),"utf8"),context);
+const acquisition={pulseq:true,profiles:1572,samples:500};
+const group={...acquisition,number:1,dwell:1.7,base:128,extent:[140,140,10],sampling:"pulseq"};
+const reference={id:"ref",datasets:["ktraj_adc_x","ktraj_adc_y"].map(label=>({label,dims:[786000]}))};
+const scan={summary:{measurements:[acquisition],detail:group}};
+const workspace={rows:[{}],companions:[reference]};
+assert.equal(context.quickPair(scan,workspace).number,1);
+for(const conflict of [{base:64},{extent:[140,140]},{dwell:1.2},{sampling:"cartesian"},{volume:{candidate:true}},{sequenceEvidence:"different"}])
+  assert.ok(!context.uteDefaults({...group,...conflict},reference));
+assert.ok(!context.quickPair(scan,{...workspace,companions:[reference,reference]}));
+assert.ok(!context.quickPair({...scan,candidate:reference},workspace));
+assert.ok(!context.quickPair(scan,{...workspace,report:{folder:true}}));
+assert.ok(!context.quickPair({summary:{measurements:[acquisition,acquisition]}},workspace));
+assert.ok(!context.uteDefaults(group,{datasets:reference.datasets.map(d=>({...d,hint:{unit:"rad/m"}}))}));
+console.log("Quick reconstruction defaults and ambiguity checks passed");

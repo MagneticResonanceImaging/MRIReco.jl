@@ -20,6 +20,10 @@ using Unitful
 using Adapt
 
 
+include("UI.jl")
+@static if VERSION >= v"1.12"
+  include("CLI.jl")
+end
 include("Tools/Tools.jl")
 include("Algorithms/Algorithms.jl")
 include("Reconstruction/Reconstruction.jl")

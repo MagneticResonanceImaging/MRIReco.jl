@@ -32,12 +32,34 @@ The repository contains several packages, which are registered individually. The
 
 ## Installation
 
+For the browser-enabled fork, run this once in Julia from the root of this checkout. Keep the checkout in place because Julia tracks its source directly.
+
+```julia
+using Pkg
+Pkg.develop(path=pwd())
+```
+
+### First run
+
+In the same Julia environment, launch the browser from any working directory.
+
+```julia
+using MRIReco
+MRIRecoUI()
+```
+
+The server opens the default browser on loopback, preferring port 8080. It detects CUDA automatically and uses CPU when CUDA is unavailable. The first run on an NVIDIA system can download and compile optional GPU packages in a dedicated Julia environment. Use `MRIReco.ui(check_cuda=false)` to skip this step. See [browser setup and controls](MRIRecoUI/README.md#start) for the terminal app, server handle and file selection.
+
+### Registry installation
+
+Use the registered package for the upstream library. The local browser changes require the fork above until released.
+
 ```julia
 using Pkg
 Pkg.add("MRIReco")
 ```
 
-`using MRIReco` also loads MRIBase and MRIOperators. The other packages are added and loaded separately, for example MRIFiles to read raw data files. [Getting Started](https://magneticresonanceimaging.github.io/MRIReco.jl/dev/gettingStarted) runs a first reconstruction.
+`using MRIReco` also loads MRIBase and MRIOperators. To import other packages directly in your own scripts, add them to your environment, for example MRIFiles to read raw data files. [Getting Started](https://magneticresonanceimaging.github.io/MRIReco.jl/dev/gettingStarted) runs a first reconstruction.
 
 ## How to give credit
 If you use this package please acknowledge us by citing:
