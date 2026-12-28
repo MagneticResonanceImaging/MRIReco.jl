@@ -41,6 +41,13 @@ const volumeSense=(()=>{
     const o=current.sense.opt,tv=value("method")==="tv",rss=value("method")==="rss",csv=value("source")==="csv";
     el("memory").textContent="Estimated working buffers "+Math.ceil((o.fixed+o.percoil*Number(value("rank")))/1048576)+" MiB. "+
       (o.limit<o.nc?"This volume requires compression. Choose 2 to "+o.limit+" channels to stay within the 5 GiB planning budget.":"Keep all channels to skip compression.");
+    const stream=o.stream && Number(value("rank"))===o.nc && !rss && !series && !el("white").checked && !el("correct").checked;
+    const rank=el("rank");
+    rank.setCustomValidity(!stream && Number(value("rank"))>o.limit?"Choose a compressed rank or disable unsupported options.":"");
+    if(o.stream){
+      el("memory").textContent=stream ? "All "+o.nc+" receivers · one coil at a time · no compression. Maps stay in host memory. Estimated working buffers "+Math.ceil((o.fixed+2*o.percoil)/1048576)+" MiB." :
+        "Choose 2 to "+o.limit+" compressed channels, or "+o.nc+" for full Cartesian CG-SENSE or CS-TV without B0 or whitening in single volume mode.";
+    }
     if(series){
       const rows=[...el("times").querySelectorAll("input")].filter(t=>t.value);
       rows.sort((a,b)=>a.valueAsNumber-b.valueAsNumber);
@@ -94,8 +101,8 @@ const volumeSense=(()=>{
         label.append(input);
         return label;
       }));
-      el("rank").max=o.limit;
-      el("rank").value=o.limit===o.nc?o.nc:"";
+      el("rank").max=o.stream?o.nc:o.limit;
+      el("rank").value=o.stream || o.limit===o.nc?o.nc:"";
       el("grid").textContent=[o.nx,o.ny,o.nz].join(" × ")+" / "+o.nc+" channels / "+(o.cart?"Cartesian FFT":"3D NUFFT")+(data.demo.file.example?" / Practice preview":" / Uses local output settings");
       el("density").options[0].disabled=!o.radial;
       el("density").value=o.radial?"geometry":"iterative";

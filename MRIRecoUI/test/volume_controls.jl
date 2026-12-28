@@ -63,3 +63,20 @@ end
     end
     @test_throws Exception U.volume_settings(base*"~confirmed,0,1=1,2=2",(;opt...,nx=10^7))
 end
+
+@testset "Full receivers under the Cartesian working budget" begin
+    U=MRIRecoUI
+    f=(;dims=(448,224),depth=102,channels=15,dwell=0.0,example=false,siemens3d=true,family="cartesian",samples=352)
+    opt=U.volume_options((;mrd=nothing),f)
+    @test opt.stream && opt.limit==3
+    base="tv,15,4,0.01,0,6,0.002,5,10,iterative,8,3;2;0.00001|0.1|0.00001|0"
+    for method in ("cg","tv")
+        x,_=U.volume_settings(replace(base,"tv"=>method),opt)
+        @test x.stream && x.rank==15 && x.bytes<=5*1024^3
+    end
+    @test !first(U.volume_settings(replace(base,",15,"=>",3,"),opt)).stream
+    @test_throws ErrorException U.volume_settings(replace(base,"tv,15"=>"rss,15"),opt)
+    @test_throws ErrorException U.volume_settings(replace(base,",15,"=>",14,"),opt)
+    @test_throws ErrorException U.volume_settings(base,(;opt...,stream=false))
+    @test_throws ErrorException U.volume_settings(base*"~confirmed,0,1=1,2=2",opt)
+end

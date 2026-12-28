@@ -5,7 +5,7 @@ using ..Calibration, ..SenseSolver, ..Phantom
 const C=Phantom.RecoContract
 const M=SenseSolver.M
 
-function estimate(images,passes,cutoff)
+function smooth_coils(images,passes)
     a=copy(images)
     for _ in 1:passes, axis in 1:3
         step=ntuple(i->i==axis ? 1 : 0,4)
@@ -15,6 +15,11 @@ function estimate(images,passes,cutoff)
         selectdim(right,axis,size(a,axis)).=selectdim(a,axis,size(a,axis))
         @. a=0.25f0*(left+2a+right)
     end
+    a
+end
+
+function estimate(images,passes,cutoff)
+    a=smooth_coils(images,passes)
     rss=sqrt.(sum(abs2,a;dims=4))
     peak=maximum(rss)
     isfinite(peak) && peak>0 || error("No calibration signal")
@@ -43,6 +48,7 @@ function density(p,o,gpu)
 end
 
 include("volume_echo.jl")
+include("streamed.jl")
 
 function reconstruct(p,images,o;gpu=nothing,W=nothing,field=nothing,progress=identity)
     D=isnothing(gpu) ? Array : gpu.C
@@ -50,6 +56,10 @@ function reconstruct(p,images,o;gpu=nothing,W=nothing,field=nothing,progress=ide
     nc=M.numChannels(p.acq)
     size(images)==(grid...,nc) && all(isfinite,images) || error("Input geometry changed")
     2<=o.rank<=nc && o.white==!isnothing(W) || error("Invalid coil settings")
+    if get(o,:stream,false)
+        isnothing(field) || error("Streaming does not support field correction")
+        return streamed_solve(p,images,o,D,progress)
+    end
     weights3=density(p,o,gpu)
     tr=M.trajectory(p.acq)
     encoding=M.isCartesian(tr) ? (;) : (;oversamplingFactor=o.os,kernelSize=o.kernel)

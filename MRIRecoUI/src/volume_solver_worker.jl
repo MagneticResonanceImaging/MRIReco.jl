@@ -27,7 +27,7 @@ function job()
     end
     grid=Tuple(Int.(request["grid"]))
     nc=Int(request["nc"])
-    o=(;method=x["method"],rank=x["rank"],passes=x["passes"],cutoff=Float32(x["cutoff"]),
+    o=(;stream=get(x,"stream",false),method=x["method"],rank=x["rank"],passes=x["passes"],cutoff=Float32(x["cutoff"]),
         white=x["white"],density=x["density"],diters=x["diters"],os=Float64(x["os"]),kernel=x["kernel"],
         iterations=x["iterations"],weight=Float32(x["weight"]),cg=x["cg"],inner=x["inner"],
         tol=Float32(x["tol"]),rho=Float32(x["rho"]),innerTol=Float32(x["innerTol"]),absTol=Float32(x["absTol"]))

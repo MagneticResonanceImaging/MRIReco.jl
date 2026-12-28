@@ -24,13 +24,22 @@ The solver uses MRIReco's measurement-based regularization normalization. The re
 
 ## Calibration and memory
 
+### Full receivers in blocks
+
+For a large single Cartesian volume, select **CG-SENSE** or **CS-TV** and keep **Retained channels** equal to the recorded count. If the stack would exceed the resident memory estimate, the form selects the full count and reports **one coil at a time**. Choose a valid smaller rank to request compression explicitly. Prewhitening, B₀ correction, series reconstruction and non-Cartesian encoding still require a rank within the original resident budget.
+
+The worker stores the maps on the host, normalizes their power across all receivers and transfers one map at a time. It accumulates the masked adjoint and normal operator for one common image. It uses MRIReco's FFT operator and CGNR or ADMM solver. Measurement normalization is evaluated on the weighted samples before applying the adjoint. No coil subset is solved independently. The reported 100% means no compression was applied. It does not guarantee convergence or compensate for missing k-space. Full maps require more host RAM, disk space and transfers.
+
+Run `test/streamed.jl` in the UI test environment with `MRIUI_TEST_CUDA=1` to compare the complex output, effective weight and maps with a conventional full-rank solve on the same partially sampled grid.
+
+
 The worker uses the direct complex coil images from exactly the selected group. For matching MRD noise it checks measurement identity, active channel mask, dwell, sample count and covariance conditioning. See the [shared coil basis and parity checks](test/calibration-validation.md#r04-shared-coil-basis) for the MRIReco covariance convention. The optional prewhitening transform is the inverse square root of the centered noise covariance. It operates on the right of a samples-by-coils matrix. If no matching noise is available the option is disabled or the job fails validation. Siemens direct previews and guided data do not provide measured noise for this control.
 
 Compression uses the leading right singular vectors of the channel Gram matrix after optional whitening. The same basis transforms the measured samples and calibration images. Retained energy is the fraction of squared calibration signal preserved in this basis. A virtual channel can mix several physical receivers.
 
 Use zero smoothing passes for voxelwise normalization, or up to eight separable smoothing passes with replicated boundaries along all three axes. Each pass uses the weights 1/4, 1/2, 1/4. Divide by local RSS and set low-support voxels to zero. The threshold is a fraction of peak smoothed RSS. The nonzero maps have unit summed squared magnitude. These self-calibrated maps can inherit object phase, motion and undersampling artifacts. The 2D ESPIRiT workflow does not provide registered 3D maps.
 
-The planner bounds the original stack at 160 million complex channel voxels. It estimates grid workspaces, retained maps, operator buffers and solver vectors with a 5 GiB working budget. Host storage, compilation and allocator overhead require additional memory. The UI requires a manual rank choice when the full stack exceeds the estimate. The worker checks free GPU memory and retries on CPU if the CUDA path fails. It keeps the same acquisition, rank, correction and solver controls.
+The planner bounds the original stack at 160 million complex channel voxels. It estimates grid workspaces, retained maps, operator buffers and solver vectors with a 5 GiB working budget. Host storage, compilation and allocator overhead require additional memory. For unsupported streaming configurations, choose a smaller rank within the displayed limit. The worker checks free GPU memory and retries on CPU if the CUDA path fails. It keeps the same acquisition, rank, correction and solver controls.
 
 ## Sampling
 

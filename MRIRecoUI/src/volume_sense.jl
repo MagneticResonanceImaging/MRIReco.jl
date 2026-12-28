@@ -56,7 +56,7 @@ function volume_options(s,f)
     percoil=88vox
     limit=clamp(div(5*1024^3-fixed,percoil),0,f.channels)
     supported=limit>=2 && vox*f.channels<=160_000_000
-    (;block=supported ? "volume" : "volumeBudget",nx=grid[1],ny=grid[2],nz=grid[3],
+    (;stream=supported && cart && limit<f.channels,block=supported ? "volume" : "volumeBudget",nx=grid[1],ny=grid[2],nz=grid[3],
       contrasts=volume_contrasts(m,f,cart),nc=f.channels,limit,fixed,percoil,cart,noise,dwell=something(get(f,:dwell,nothing),0.0),
       samples=cart ? grid[1] : f.samples,radial=native ? f.family=="radial" : get(f,:radial3d,false))
 end
@@ -69,7 +69,8 @@ function volume_settings(text,opt)
     method,rank,passes,cutoff,white,it,weight,cg,inner,density,diters,kernel=args
     rank,passes,iterations,cg,inner,diters,kernel=parse.(Int,(rank,passes,it,cg,inner,diters,kernel))
     weight,cutoff=parse.(Float32,(weight,cutoff))
-    method in ("rss","cg","tv") && 2<=rank<=opt.limit && 0<=passes<=8 && 0<=cutoff<=0.5 &&
+    stream=get(opt,:stream,false) && rank==opt.nc && method in ("cg","tv") && white=="0" && length(parts)==1
+    method in ("rss","cg","tv") && (stream || 2<=rank<=opt.limit) && 0<=passes<=8 && 0<=cutoff<=0.5 &&
         (white=="0" || (white=="1" && opt.noise)) && 1<=iterations<=50 && 0<=weight<=1 &&
         1<=cg<=20 && 1<=inner<=50 && 1<=diters<=20 && 2<=kernel<=4 &&
         (method!="tv" || (2<=iterations<=20 && weight>0)) &&
@@ -82,7 +83,8 @@ function volume_settings(text,opt)
     os=parse(Float64,first(settings))
     os in (1.5,2.) || error("Unsupported oversampling")
     cfg=field_config(controls,opt)
-    x=(;accuracy,bytes=opt.fixed+opt.percoil*rank,method=String(method),rank,passes,cutoff,white=white=="1",iterations,weight,cg,inner,
+    stream && !isnothing(cfg.field) && error("Streaming does not support field correction")
+    x=(;accuracy,stream,bytes=opt.fixed+opt.percoil*(stream ? 2 : rank),method=String(method),rank,passes,cutoff,white=white=="1",iterations,weight,cg,inner,
         density=String(density),diters,kernel,os,cfg.controls...,cfg.field)
     length(parts)==2 && (x=series_settings(x,opt,last(parts)))
     x,cfg.map

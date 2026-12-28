@@ -1,6 +1,6 @@
 # Execution metadata is evidence only. It never chooses a file or solver.
 const PROJECT_VERSION = 3
-const PROJECT_ROUTES = ("Field-corrected MRIReco operators / Independent solves",
+const PROJECT_ROUTES = ("MRIReco Cartesian FFT / streamed coils","Field-corrected MRIReco operators / Independent solves",
     "Field-corrected MRIReco operators / TE-weighted differences",
     "Field-corrected MRIReco operators / Temporal subspace","Direct","Batch","MRIReco adjoint","MRIReco operators",
     "Direct plan + tuned NFFT","multiCoil plan","multiCoil plan + zero-tolerance adapter",
