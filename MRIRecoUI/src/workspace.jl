@@ -23,8 +23,9 @@ mutable struct Workspace
     companions::Vector{NamedTuple}
     ktraj::Union{Nothing,NamedTuple}
     picking::Bool
+    reader::String
 end
-Workspace() = Workspace(0,:idle,NamedTuple[],(;),"",nothing,nothing,nothing,nothing,"110",false,NamedTuple[],Task[],SeriesReview(),:none,nothing,NamedTuple[],ProjectSession(),NamedTuple[],nothing,false)
+Workspace() = Workspace(0,:idle,NamedTuple[],(;),"",nothing,nothing,nothing,nothing,"110",false,NamedTuple[],Task[],SeriesReview(),:none,nothing,NamedTuple[],ProjectSession(),NamedTuple[],nothing,false,"twix")
 
 function workspace_snapshot(w,s=nothing)
     rows = [(;r.kind,r.number,r.bytes,r.info,datasets=get(r,:datasets,nothing),teHint=r.kind=="Siemens" ? echo_hint(r.entry.path) : nothing) for r in w.rows]
@@ -32,7 +33,7 @@ function workspace_snapshot(w,s=nothing)
     detected=isnothing(s) ? nothing : detected_geometry(s)
     ktraj=isnothing(w.ktraj) ? nothing : w.ktraj.preview
     companions=[c.preview for c in w.companions]
-    (;companions,ktraj,detected,w.revision,w.state,rows,w.report,w.target,w.formats,w.keep_mrd,w.saves,downloads,dicom=w.dicom,series=series_snapshot(w))
+    (;companions,ktraj,detected,w.reader,w.revision,w.state,rows,w.report,w.target,w.formats,w.keep_mrd,w.saves,downloads,dicom=w.dicom,series=series_snapshot(w))
 end
 
 function picker_command(folder; trajectory=false)
@@ -137,6 +138,7 @@ function install_selection!(s,selection)
     w = s.workspace
     (;root,rows,report) = selection
     isempty(rows) && !report.bruker && return (w.state=:empty)
+    w.reader=get(selection,:reader,"twix")
     reset_input!(s.mrd,root,MRDEntry[r.entry for r in rows if r.kind=="MRD"])
     reset_input!(s.dat,root,MRDEntry[r.entry for r in rows if r.kind=="Siemens"])
     remove_stage!(w)
@@ -352,7 +354,9 @@ function workspace_command!(s,message)
     elseif op in ("file","folder")
         try
             folder = op=="folder"
-            workspace_job!(s,picker_command(folder),lines->selected_inputs(lines,folder))
+            reader=length(p)==3 ? "twix" : String(p[4])
+            length(p)<=4 && reader in ("native","twix") || return
+            workspace_job!(s,picker_command(folder),lines->(;selected_inputs(lines,folder)...,reader))
         catch
             w.state=:unavailable
         end

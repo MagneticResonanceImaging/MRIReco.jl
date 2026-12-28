@@ -1,8 +1,8 @@
 # Only a bounded magnitude trace crosses the private inspection pipe. Never
 # expose raw complex values, channel vectors or scanner identifiers.
-function profile_review(io,d,nodes)
+function profile_review(io,d,nodes;source=nothing)
     index = siemens_index(io,raid_entries(seekstart(io))[d.number])
-    data = readRawSiemens(io,[first(index.offsets)],(d.samples,d.channels),d.ids,d.dwell)
+    data = readRawSiemens(io,[first(index.offsets)],(d.samples,d.channels),d.ids,d.dwell;source)
     profile_review(nodes,only(data.raw.profiles).data)
 end
 

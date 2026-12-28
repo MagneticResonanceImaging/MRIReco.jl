@@ -1,5 +1,9 @@
 # MRIRecoUI · Cartesian, radial and UTE reconstruction
 
+[Follow the six-step k-space tutorial](standalone-tutorial.md) to reconstruct Cartesian, radial and spiral arrays in Julia and in the browser. The examples generate their own inputs.
+
+**Siemens reader selection**. In Reconstruction, choose **MRITwixTools (recommended)** or **Native VD/VE (compatibility)** before **Select file** or **Select folder**. The selection applies to the next input. To change readers for the current scan, select the input again. A read failure is reported without silently switching readers. The reader supplies complex samples. The Siemens adapter checks channel order and geometry and writes MRD. Non-Cartesian data still require verified coordinates in ADC order. The UI includes a compatibility bridge for MRIFiles installations without the Twix adapter.
+
 **[Start here · Your first reconstruction in six steps](first-reconstruction.md)** — Install the UI, create a synthetic scan, follow the numbered screenshots and find the saved image.
 
 Run MRIReco.jl from a local browser and inspect your first magnitude image. The **Reconstruction** workspace opens first. Choose **Reconstruct my MRD** for local Cartesian, radial or spiral MRD files. Choose **Inspect Siemens .dat** to reconstruct a radial measurement directly or create an MRD. **Guided practice** opens a separate layout with the five-step Bonito.jl lesson, Cartesian phantom and coil exercises. Use **Open practice** when the sidebar is closed.

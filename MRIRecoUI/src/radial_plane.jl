@@ -44,7 +44,8 @@ function radial_dat(request,stage=identity; samples=false)
     check(checked_stamp(dirname(path),path))
     a = open(path,"r") do io
         check(stamp(stat(io)))
-        d = R.inspect(io,request["measurement"]).detail
+        source=R.decoder(path)
+        d = R.inspect(io,request["measurement"];source).detail
         bound = R.bound_trajectory(io,path,d,request["trajectory"])
         t = bound.detail.trajectory
         isnothing(t.radialBlock) || error("Blocked trajectory")
@@ -52,7 +53,7 @@ function radial_dat(request,stage=identity; samples=false)
         signal = Matrix{ComplexF32}(undef,t.count,d.channels)
         offset = 0
         for chunk in Iterators.partition(index.offsets,min(256,div(16*1024^2,8*d.samples*d.channels)))
-            batch = R.readRawSiemens(io,chunk,(d.samples,d.channels),d.ids,d.dwell)
+            batch = R.readRawSiemens(io,chunk,(d.samples,d.channels),d.ids,d.dwell;source)
             for p in batch.raw.profiles
                 signal[offset+1:offset+d.samples,:] = p.data
                 offset += d.samples

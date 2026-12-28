@@ -54,13 +54,14 @@ function queue_output!(s,result;iterative=nothing)
     push!(w.saves,item)
     length(w.saves)>30 && popfirst!(w.saves)
     filter!(!istaskdone,w.writers)
+    reader=w.reader
     task = @async begin
         state = "failed"
         try
             isdir(root) && realpath(root)==root || error("Output root changed")
             mktempdir(root;prefix=".mrireco-") do stage
                 worker = joinpath(@__DIR__,"output_worker.jl")
-                cmd = worker_command(worker)
+                cmd = addenv(worker_command(worker),"MRIUI_SIEMENS_READER"=>reader)
                 open(pipeline(cmd;stderr=devnull),"w") do io
                     println(io,JSON.json((;stage,formats,meta,binding,dims=size(result.volume))))
                     write(io,result.volume)

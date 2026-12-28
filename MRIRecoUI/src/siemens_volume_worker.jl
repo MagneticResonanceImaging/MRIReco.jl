@@ -43,14 +43,15 @@ function siemens_volume(request,stage;prepare=false)
     verify()
     result=open(path) do io
         string(stamp(stat(io)))==request["signature"] || error("Source changed")
-        detail=S.inspect(io,request["measurement"];selection=request["selection"]).detail
+        source=S.decoder(path)
+        detail=S.inspect(io,request["measurement"];source,selection=request["selection"]).detail
         nodes=nothing
         if !isnothing(request["trajectory"])
             result=S.bound_trajectory(io,path,detail,request["trajectory"])
             detail,nodes=result.detail,result.nodes
             hasproperty(detail,:xyz) || error("Expected XYZ")
         end
-        raw=isnothing(nodes) ? (consume->S.siemens_raw(io,detail;consume)) : S.siemens_raw(io,detail;nodes)
+        raw=isnothing(nodes) ? (consume->S.siemens_raw(io,detail;consume,source)) : S.siemens_raw(io,detail;nodes,source)
         siemens_image(raw,detail,stage;prepare,zerofill=request["zerofill"])
     end
     verify()

@@ -101,6 +101,11 @@
       <h1 id="workspace-title" tabindex="-1">Reconstruct your data</h1>
       <p id="workspace-note"></p>
       <p>For raw k-space, select one complex MAT, NPY, NPZ, JLD2 or indexed CSV file. Choose sampling and assign the signal axes before reconstruction.</p>
+      <label for="siemens-reader">Siemens .dat reader for the next file or folder</label>
+      <select id="siemens-reader">
+        <option value="twix">MRITwixTools (recommended)</option>
+        <option value="native">Native VD/VE (compatibility)</option>
+      </select>
       <div class="local-actions">
         <button class="primary" id="choose-file">Select file</button>
         <button class="secondary" id="choose-folder">Select folder</button>

@@ -12,6 +12,33 @@ struct Rejected <: Exception
     reason::Symbol
 end
 
+# Prefer the shared bridge when the Siemens MRIFiles contribution is installed.
+# Stock MRIFiles 0.3.2 has no raw Twix adapter.
+if isdefined(MRIFiles,:TwixSignal)
+    const TwixSignal = MRIFiles.TwixSignal
+else
+    include("TwixSignal.jl")
+end
+
+mutable struct Decoder
+    path::String
+    reader::Symbol
+    image::Any
+end
+function decoder(path,reader=Symbol(get(ENV,"MRIUI_SIEMENS_READER","twix")))
+    reader in (:twix,:native) || throw(Rejected(:reader))
+    Decoder(path,reader,nothing)
+end
+function bind!(source,offsets)
+    isnothing(source) && return
+    source.reader===:native && return
+    try
+        source.image=TwixSignal.select_image(source.path,offsets)
+    catch
+        throw(Rejected(:reader))
+    end
+end
+
 # Byte offsets below are zero-based, including unaligned fields.
 _u16(b, i) = UInt16(b[i+1]) | UInt16(b[i+2]) << 8
 _u32(b, i) = UInt32(_u16(b,i)) | UInt32(_u16(b,i+2)) << 16
@@ -136,23 +163,30 @@ function inspectSiemens(io)
     end
 end
 
-function readRawSiemens(io, offsets, shape, ids, dwell)
+function readRawSiemens(io, offsets, shape, ids, dwell;source=nothing)
+    samples = if !isnothing(source) && source.reader===:twix
+        try
+            TwixSignal.decode(source.image,offsets,shape)
+        catch
+            throw(Rejected(:reader))
+        end
+    end
     result = Profile[]
     centers = Tuple{Int,Int}[]
     mdh, ch = zeros(UInt8,192), zeros(UInt8,32)
-    for pos in offsets
+    for (k,pos) in enumerate(offsets)
       read!(seek(io,pos),mdh)
       ns,nc = Int(_u16(mdh,48)),Int(_u16(mdh,50))
       (ns,nc)==shape || throw(Rejected(:channels))
       firstscan = isempty(result)
-      data = Matrix{ComplexF32}(undef,ns,nc)
+      data = isnothing(samples) ? Matrix{ComplexF32}(undef,ns,nc) : samples[:,:,k]
       for j in 1:nc
         read!(io,ch)
         _require(_u32(ch,0) >> 8 == 32+8ns,"Invalid channel length")
         id = _u16(ch,24)
         length(ids)<j && push!(ids,id)
         ids[j]==id || throw(Rejected(:channels))
-        read!(io,view(data,:,j))
+        isnothing(samples) ? read!(io,view(data,:,j)) : skip(io,8ns)
       end
       !firstscan || allunique(ids) || throw(Rejected(:channels))
       _require(all(isfinite,data),"Nonfinite channel samples")
@@ -187,9 +221,10 @@ function geometry(meta)
     (; encoded=(Int(nx*os),Int(ny),Int(nz)), base=(Int(nx),Int(ny),Int(nz)))
 end
 
-function measurement_report(io, number, selection=0)
+function measurement_report(io, number, selection=0;source=nothing)
     evidence = Dict{String,Set{Float64}}()
     index = siemens_index(io,raid_entries(seekstart(io))[number],evidence)
+    bind!(source,index.offsets)
     groups,offsets=volume_groups(io,index.offsets,selection)
     meta=index.meta
     isempty(offsets) && throw(Rejected(:empty))
@@ -209,7 +244,7 @@ function measurement_report(io, number, selection=0)
     grouped = unsupported = cut = moved = false
     reverse_fits=true
     for chunk in Iterators.partition(offsets,min(256,div(16*1024^2,8ns*nc)))
-        batch = readRawSiemens(io,chunk,(ns,nc),ids,dwell)
+        batch = readRawSiemens(io,chunk,(ns,nc),ids,dwell;source)
         for (p,(cy,cz)) in zip(batch.raw.profiles,batch.centers)
             h = p.head
             i = h.idx
@@ -278,14 +313,14 @@ function measurement_report(io, number, selection=0)
     (; detail...,conversion,volume)
 end
 
-function inspect(io, requested=0;selection=0)
+function inspect(io, requested=0;selection=0,source=nothing)
     Base.ENDIAN_BOM==0x04030201 && 0<filesize(io)<=LIMIT || throw(Rejected(:limits))
     measurements = inspectSiemens(io)
     candidates = findall(m->m.profiles>0,measurements)
     isempty(candidates) && throw(Rejected(:empty))
     number = requested==0 && length(candidates)==1 ? only(candidates) : requested
     number==0 || number in candidates || throw(Rejected(:selection))
-    detail = number==0 ? nothing : measurement_report(io,number,selection)
+    detail = number==0 ? nothing : measurement_report(io,number,selection;source)
     (; measurements,detail)
 end
 end

@@ -7,8 +7,8 @@ function pick(action) {
 
 function setupWorkspace() {
   byId("cancel-picker").onclick = () => pick("cancel");
-  byId("choose-file").onclick = () => pick("file");
-  byId("choose-folder").onclick = () => pick("folder");
+  byId("choose-file").onclick = () => pick("file:"+byId("siemens-reader").value);
+  byId("choose-folder").onclick = () => pick("folder:"+byId("siemens-reader").value);
   for (const id of outputIds) byId(id).onchange = () =>
     pick("formats:"+outputIds.map(k => Number(byId(k).checked)).join(""));
   byId("save-volume-mrd").onchange=()=>pick("keepmrd:"+Number(byId("save-volume-mrd").checked));
@@ -91,7 +91,7 @@ function renderWorkspace(data,prior) {
   if (!prior) setupWorkspace();
   byId("cancel-picker").hidden = !data.control || w.state!=="busy" || w.series.batch?.state==="running";
   const busy = !data.control || w.state==="busy" || data.mrd.state==="loading" || data.dat.state==="loading";
-  for (const id of ["choose-file","choose-folder",...outputIds]) byId(id).disabled=busy;
+  for (const id of ["choose-file","choose-folder","siemens-reader",...outputIds]) byId(id).disabled=busy;
   outputIds.forEach((id,i)=>byId(id).checked=w.formats[i]==="1");
   byId("save-volume-mrd").checked=w.keep_mrd;
   byId("save-volume-mrd").disabled=busy || !w.rows.some(r=>["MRD","Array","K-space"].includes(r.kind));

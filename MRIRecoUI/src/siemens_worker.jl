@@ -13,7 +13,8 @@ function inspect_local()
     check(MRIRecoUI.checked_stamp(dirname(path),path))
     open(path,"r") do io
         check(MRIRecoUI.stamp(stat(io)))
-        info = Reader.inspect(io,request["measurement"];selection=get(request,"selection",0))
+        source = Reader.decoder(path)
+        info = Reader.inspect(io,request["measurement"];source,selection=get(request,"selection",0))
         if !isnothing(info.detail) && info.detail.volume.candidate && info.detail.volume.sequence
             evidence=Reader.sequence_evidence(path,info.detail)
             info=(;info...,detail=(;info.detail...,sequenceEvidence=evidence))
@@ -27,16 +28,16 @@ function inspect_local()
                 info=(;info...,detail=result.detail)
             else
                 d.volume.candidate && throw(Reader.Rejected(:geometry))
-                review = Reader.profile_review(io,d,nodes)
+                review = Reader.profile_review(io,d,nodes;source)
                 info = (; info...,detail=(;result.detail...,review))
             end
         end
         if haskey(request,"stage")
-            saved = Reader.convertSiemensToMRD(io,info.detail,request["stage"],request["frequency"];nodes)
+            saved = Reader.convertSiemensToMRD(io,info.detail,request["stage"],request["frequency"];nodes,source)
             info = (; info..., saved)
         end
         check(MRIRecoUI.stamp(stat(io)))
-        info
+        (;info...,reader=String(source.reader))
     end
 end
 

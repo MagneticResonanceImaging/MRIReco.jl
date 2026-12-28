@@ -108,15 +108,15 @@ end
 
 # Write only to a fresh private staging directory. The session publishes after
 # checking the source stamp and request revision again.
-function convertSiemensToMRD(io, detail, path, supplied=nothing; nodes=nothing)
-    raw=siemens_raw(io,detail,supplied;nodes,path)
+function convertSiemensToMRD(io, detail, path, supplied=nothing; nodes=nothing,source=nothing)
+    raw=siemens_raw(io,detail,supplied;nodes,path,source)
     file=MRIFiles.ISMRMRDFile(path)
     MRIFiles.save(file,raw)
     _verify_mrd(raw,file)
     (;frequency=Int(raw.params["H1resonanceFrequency_Hz"]),source=isnothing(supplied) ? "protocol" : "supplied",bytes=filesize(path))
 end
 
-function siemens_raw(io,detail,supplied=nothing;nodes=nothing,path=nothing,consume=nothing)
+function siemens_raw(io,detail,supplied=nothing;nodes=nothing,path=nothing,consume=nothing,source=nothing)
     xyz=hasproperty(detail,:xyz)
     custom = hasproperty(detail,:trajectory) || xyz
     custom == !isnothing(nodes) || throw(Rejected(:coordinates))
@@ -153,7 +153,7 @@ function siemens_raw(io,detail,supplied=nothing;nodes=nothing,path=nothing,consu
     end
     seen = Set{Tuple{Int,Int}}()
     for chunk in Iterators.partition(offsets,min(256,div(16*1024^2,bytes)))
-      batch=readRawSiemens(io,chunk,(detail.samples,detail.channels),ids,detail.dwell)
+      batch=readRawSiemens(io,chunk,(detail.samples,detail.channels),ids,detail.dwell;source)
       for (p,(cy,cz)) in zip(batch.raw.profiles,batch.centers)
         j+=1
         isnothing(consume) && push!(profiles,p)

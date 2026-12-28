@@ -1,5 +1,7 @@
 # Reconstruct standalone k-space
 
+[Follow the six-step k-space tutorial](standalone-tutorial.md) to reconstruct Cartesian, radial and spiral arrays in Julia and in the browser. The examples generate their own inputs.
+
 Use **Reconstruction > Select file** to open a single signal array. You can also select the signal and coordinates together or open their folder. Review [possible coordinate sources](input-probes.md) before confirming the trajectory.
 
 ## Identify the axes

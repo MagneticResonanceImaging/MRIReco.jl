@@ -888,6 +888,7 @@ function showConversion(v,saved) {
   updateSave();
 }
 const datErrors = {
+  reader:"MRITwixTools could not verify the selected image profiles. Return to Reconstruction, choose Native VD/VE and select the file again.",
   seriesOrder:"Use strictly increasing values in file and measurement order. Reorder files before validating.",
   seriesUnits:"Choose the same variable and time unit as the other series rows.",
   seriesGeometry:"Check matrix, FOV, dwell, channel IDs, sampling counts, component order and polarity against the series.",
@@ -936,7 +937,7 @@ function showSiemens(d,previous,control) {
   if (d.files.some(f=>f.id===chosen)) datPicker.value=chosen;
   if (!d.files.length) datPicker.add(new Option("No .dat files found",""));
   byId("dat-note").textContent = d.enabled ?
-    "Names are hidden for privacy. Use Select file to change the input." :
+    (d.summary?.reader==="twix"?"MRITwixTools · ":d.summary?.reader==="native"?"Native VD/VE · ":"")+"Names are hidden for privacy. Use Select file to change the input." :
     "To inspect .dat files, choose Select file in Reconstruction.";
   byId("dat-clear").hidden = d.state==="idle";
   byId("dat-clear").textContent = loading ? "Cancel operation" : "Clear report";

@@ -143,7 +143,7 @@ end
 function compute_command(s,worker,args,job;builder=worker_command,preset="")
     cmd=builder===worker_command ? worker_command(worker,args;preset,threads=s.compute.threads) :
         builder(worker,args;preset)
-    addenv(cmd,"OPENBLAS_NUM_THREADS"=>"1","MKL_NUM_THREADS"=>"1","OMP_NUM_THREADS"=>"1",
+    addenv(cmd,"MRIUI_SIEMENS_READER"=>s.workspace.reader,"OPENBLAS_NUM_THREADS"=>"1","MKL_NUM_THREADS"=>"1","OMP_NUM_THREADS"=>"1",
         "MRIUI_WORK_BYTES"=>string(job.estimate),"MRIUI_WORK_CAP"=>string(s.compute.budget))
 end
 

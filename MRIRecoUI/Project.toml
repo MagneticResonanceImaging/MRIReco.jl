@@ -3,6 +3,7 @@ uuid = "98c0c653-dcc6-41f7-8b51-61cf126d4f16"
 version = "0.1.0"
 
 [deps]
+MRITwixTools = "d4f3e0a0-5c5a-4e5a-9c5a-1a2b3c4d5e6f"
 SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
 ZipArchives = "49080126-0e18-4c2a-b176-c102e4b3760c"
 JLD2 = "033835bb-8acc-5ee8-8aae-3f567f8a3819"
@@ -20,6 +21,7 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Sockets = "6462fe0b-24de-5631-8697-dd941f90decc"
 
 [compat]
+MRITwixTools = "0.1.1"
 ZipArchives = "2.6"
 JLD2 = "0.6"
 CodecZlib = "0.7"

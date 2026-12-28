@@ -99,7 +99,7 @@ function export_coordinates(dir,binding,R)
     check(R.checked_stamp(dirname(path),path))
     a = open(path,"r") do io
         check(R.stamp(stat(io)))
-        d = R.inspect(io,binding["measurement"]).detail
+        d = R.inspect(io,binding["measurement"];source=R.decoder(path)).detail
         result = R.bound_trajectory(io,path,d,binding["trajectory"])
         check(R.stamp(stat(io)))
         result

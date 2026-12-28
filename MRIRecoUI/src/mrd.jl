@@ -144,7 +144,7 @@ function inspect_mrd(s, rev, entry; measurement=nothing, save=false, frequency=n
         end
         reason = "worker"
         worker = joinpath(@__DIR__, dat ? "siemens_worker.jl" : "mrd_worker.jl")
-        cmd = worker_command(worker,reusable ? ["session"] : volume_args)
+        cmd = addenv(worker_command(worker,reusable ? ["session"] : volume_args),"MRIUI_SIEMENS_READER"=>s.workspace.reader)
         proc = lock(s.lock) do
             (s.stopping || rev != m.revision) && return nothing
             if reusable && !isnothing(m.process) && process_running(m.process)
