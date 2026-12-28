@@ -1,0 +1,42 @@
+name = "MRIRecoUI"
+uuid = "98c0c653-dcc6-41f7-8b51-61cf126d4f16"
+version = "0.1.0"
+
+[deps]
+MRITwixTools = "d4f3e0a0-5c5a-4e5a-9c5a-1a2b3c4d5e6f"
+SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"
+ZipArchives = "49080126-0e18-4c2a-b176-c102e4b3760c"
+JLD2 = "033835bb-8acc-5ee8-8aae-3f567f8a3819"
+CodecZlib = "944b1d66-785c-5afd-91f1-9de20f533193"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+MRICoilSensitivities = "c57eb701-aafc-44a2-a53c-128049758959"
+HDF5 = "f67ccb44-e63f-5c2f-98bd-6dc0ccc4ba2f"
+MRIFiles = "5a6f062f-bf45-497d-b654-ad17aae2a530"
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+MRIReco = "bdf86e05-2d2b-5731-a332-f3fe1f9e047f"
+Bonito = "824d6782-a2ef-11e9-3a09-e5662e0c26f8"
+HTTP = "cd3eb016-35fb-5094-929b-558a96fad6f3"
+JSON = "682c06a0-de6a-54ab-a142-c8b1cf79cde6"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Sockets = "6462fe0b-24de-5631-8697-dd941f90decc"
+
+[compat]
+MRITwixTools = "0.1.1"
+ZipArchives = "2.6"
+JLD2 = "0.6"
+CodecZlib = "0.7"
+MRICoilSensitivities = "0.1.5"
+HDF5 = "0.17"
+MRIFiles = "0.3.2"
+FFTW = "1"
+MRIReco = "0.9.2"
+Bonito = "4.2, 5.3"
+HTTP = "1.11, 2.19"
+JSON = "1"
+julia = "1.10"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]

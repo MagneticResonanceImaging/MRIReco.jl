@@ -1,0 +1,1000 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MRIRecoUI · Reconstruction</title>
+  <link rel="stylesheet" href="/session.css">
+  <script defer src="/field.js"></script>
+  <script defer src="/sense.js"></script>
+  <script defer src="/calibration.js"></script>
+  <script defer src="/compare.js"></script>
+  <script defer src="/projects.js"></script>
+  <script defer src="/axis-inference.js"></script>
+  <script defer src="/workspace.js"></script>
+  <script defer src="/multiplanar.js"></script>
+  <script defer src="/session.js"></script>
+</head>
+<body>
+  <a href="#workspace-title" class="skip">Skip to content</a>
+  <header>
+    <button id="toggle" aria-controls="sidebar" aria-expanded="false" aria-label="Open sidebar" title="Open sidebar">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16M13 9l3 3-3 3"/>
+      </svg>
+    </button>
+    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#49e1ce"/>
+      <path d="M5 18h5l3-8 5 17 5-21 3 12h5" fill="none" stroke="#102841" stroke-width="2.3" stroke-linejoin="round"/>
+    </svg>
+    <strong>MRIReco<span>UI</span></strong>
+    <span id="connection" role="status">Connecting</span>
+    <button id="compare-open" hidden>Compare</button>
+    <button id="projects-open">Projects</button>
+    <button id="help">Help</button>
+    <button id="server">Server</button>
+  </header>
+  <div id="shell">
+  <dialog id="sidebar" aria-label="Workspace sidebar">
+    <div class="row"><strong id="sidebar-title">Workspace</strong>
+      <button id="collapse" aria-label="Hide sidebar" title="Hide sidebar">«</button></div>
+    <div id="spaces" hidden>
+      <button id="real-space" aria-pressed="true">Reconstruction</button>
+      <button id="practice-space" aria-pressed="false">Guided practice</button>
+      <button id="volume-space" aria-pressed="false" hidden>3D viewer demo</button>
+      <button id="nav-dat" hidden>Siemens data</button>
+    </div>
+    <form id="mpr-jump" hidden>
+      <div class="eyebrow">LINKED CROSSHAIR</div>
+      <p>Go to voxel</p>
+      <label>X <input type="number" required min="1" id="mpr-x"></label>
+      <label>Y <input type="number" required min="1" id="mpr-y"></label>
+      <label>Z <input type="number" required min="1" id="mpr-z"></label>
+      <button class="secondary" type="submit">Move crosshair</button>
+    </form>
+    <fieldset id="workflow" hidden disabled></fieldset>
+    <div id="run-nav" hidden>
+      <div class="eyebrow">RECONSTRUCTION</div>
+      <ol id="stages"></ol>
+      <p id="demo-hint"></p>
+    </div>
+  </dialog>
+  <main>
+    <div class="banner">
+      <strong id="mode">Reconstruction</strong><span id="source-type">Local files</span>
+      <button class="primary" id="demo-start" hidden disabled>Reconstruct Cartesian phantom</button>
+      <button class="secondary" id="g3s-open" hidden>3D spiral lab</button>
+      <button class="secondary" id="g3r-open" hidden>3D radial lab</button>
+      <button class="secondary" id="lab-open" hidden>Sampling lab</button>
+      <button id="mrd-open" class="secondary" hidden>Inspect example MRD</button>
+      <button id="coil-start" class="secondary" hidden>Explore coils</button>
+      <button id="switch-space" hidden>Open practice</button>
+    </div>
+    <p id="notice" role="status">Connecting to the local server…</p>
+    <section id="mpr" hidden aria-labelledby="mpr-title">
+      <div class="mpr-top">
+        <div><div class="eyebrow" id="mpr-source"></div>
+          <h1 id="mpr-title" tabindex="-1">3D reconstruction</h1>
+          <p id="mpr-meta"></p>
+        </div>
+        <div class="mpr-actions">
+          <button id="mpr-back" class="secondary">Back to reconstruction</button>
+          <button id="mpr-marker" class="secondary">Find marker</button>
+          <button id="mpr-reset" class="primary">Reset view</button>
+        </div>
+      </div>
+      <p id="mpr-intro">Explore the synthetic volume below. For your own Cartesian, radial or spiral volume, use Select file in Reconstruction, complete the run and choose Open 3D viewer.</p>
+      <div class="mpr-tools">
+        <label>Signal<select id="mpr-channel"></select></label>
+        <label>Echo<select id="mpr-echo"></select></label>
+        <label>Display<select id="mpr-mode"><option value="0">Magnitude</option><option value="1">Phase</option></select></label>
+        <label>Window <output id="mpr-width-value"></output><input id="mpr-width" type="range" min="1" max="200" value="100"></label>
+        <label>Level <output id="mpr-level-value"></output><input id="mpr-level" type="range" min="0" max="100" value="50"></label>
+        <label>Zoom <output id="mpr-zoom-value"></output><input id="mpr-zoom" type="range" min="100" max="400" step="10" value="100"></label>
+      </div>
+      <div id="mpr-panels"></div>
+      <div class="mpr-readout" role="status" id="mpr-position"></div>
+      <p id="mpr-tip">Click or drag to move the linked crosshair. Focus a plane and use the arrow keys to move in it. Use Page Up or Page Down for the next or previous slice. Hold Shift for five voxels.</p>
+    </section>
+    <section id="workspace" class="lesson" hidden>
+      <div class="eyebrow">LOCAL WORKSPACE</div>
+      <h1 id="workspace-title" tabindex="-1">Reconstruct your data</h1>
+      <p id="workspace-note"></p>
+      <p>For raw k-space, select one complex MAT, NPY, NPZ, JLD2 or indexed CSV file. Choose sampling and assign the signal axes before reconstruction.</p>
+      <label for="siemens-reader">Siemens .dat reader for the next file or folder</label>
+      <select id="siemens-reader">
+        <option value="twix">MRITwixTools (recommended)</option>
+        <option value="native">Native VD/VE (compatibility)</option>
+      </select>
+      <div class="local-actions">
+        <button class="primary" id="choose-file">Select file</button>
+        <button class="secondary" id="choose-folder">Select folder</button>
+      </div>
+      <button class="secondary" id="cancel-picker" hidden>Cancel selection</button>
+      <p id="pick-note" role="status"></p>
+      <section id="selected-inputs" hidden>
+        <h2>Acquisition order</h2>
+        <p id="pick-report"></p><div class="review-table" id="series-overview"></div>
+        <p>Check the order against your acquisition log. File order does not establish echo times. Open a measurement to validate its trajectory. For a UTE series, select the shared trajectory option or validate each file separately.</p>
+        <details id="echo-panel" class="local-options" hidden>
+          <summary>UTE batch / Multi-echo review</summary>
+          <p>Open a file below and validate a trajectory first. Each included measurement uses its validated file or the shared trajectory. Use compatible protocols, grids and channels. Check receiver gain and orientation before comparing echoes.</p>
+          <form id="echo-form">
+            <fieldset id="echo-fields">
+              <legend>Batch order and scaling</legend>
+              <label><input type="checkbox" id="echo-shared" aria-describedby="echo-explain" autocomplete="off"> Preserve relative signal across echoes with one shared scale</label>
+              <p id="echo-explain" role="status"></p>
+              <p>Positions start at 1. Use the measurement number from Siemens inspection.</p>
+              <div class="local-actions">
+                <button type="button" class="secondary" id="echo-hints">Fill empty TE from name hints</button>
+                <button type="button" class="secondary" id="echo-measure">Copy first measurement to empty rows</button>
+                <button type="button" class="secondary" id="echo-sort">Order by verified TE</button>
+              </div>
+              <div id="echo-inputs"></div>
+              <div class="array-grid">
+                <label>Series method<select id="echo-method"><option>RSS</option><option>CG-SENSE</option><option>CS-TV</option></select></label>
+                <label>Preview percentile<input id="echo-pct" type="number" min="0.01" max="100" step="any" value="99.9" required></label>
+                <label>Iterations<input id="echo-it" type="number" min="1" max="50" value="6" required></label>
+                <label>Regularization weight<input id="echo-weight" type="number" min="0" max="1" step="any" value="0.002" required></label>
+                <label>CG steps<input id="echo-cg" type="number" min="1" max="20" value="5" required></label>
+                <label>TV steps<input id="echo-inner" type="number" min="1" max="50" value="10" required></label>
+              </div>
+              <details id="echo-advanced">
+                <summary>Receiver maps and B₀ correction</summary>
+                <p>For an ordered train from the same slice, use maps registered to the reconstruction grid. Leave alignment off. Append .sens.csv or .field.csv to the full acquisition name, including .dat.</p>
+                <div class="array-grid">
+                  <label>Sensitivity maps<select id="echo-coils"><option value="smooth">Estimate from the signal</option><option value="csv">First echo .sens.csv</option></select></label>
+                  <label>B₀ correction<select id="echo-field"><option value="off">Off</option><option value="uniform">Uniform offset</option><option value="shared">First echo .field.csv</option><option value="each">Separate .field.csv per echo</option></select></label>
+                  <label>Frequency units<select id="echo-units"><option>Hz</option><option>rad/s</option></select></label>
+                  <label>Field sign<select id="echo-sign"><option value="1">As supplied</option><option value="-1">Invert</option></select></label>
+                  <label>Echo reference sample (zero based)<input id="echo-origin" type="number" min="0" step="any" value="0" required></label>
+                  <label>Uniform offset<input id="echo-offset" type="number" step="any" value="0" required></label>
+                </div>
+                <label><input type="checkbox" id="echo-verified"> I verified the slice, receiver order, grid, timing, units and sign for all echoes.</label>
+              </details>
+              <label><input type="checkbox" id="echo-joint"> Joint CG-SENSE for 2–8 echoes</label>
+              <fieldset id="echo-coupling" hidden disabled>
+                <legend>Joint reconstruction</legend>
+                <p>Uses one scale and first-echo sensitivity maps. Compare the independent CG-SENSE reference beside each result. Coupling can bias signal decay.</p>
+                <div class="array-grid">
+                  <label>Temporal coupling β<input type="number" id="echo-beta" min="0.00000001" max="1" step="any" value="0.01" required></label>
+                  <label>Relative tolerance<input type="number" id="echo-tol" min="0.00000001" max="0.1" step="any" value="0.00001" required></label>
+                </div>
+                <label>Temporal basis<select id="echo-basis"><option value="full">Full · one image per echo</option><option value="poly">Polynomial in TE</option><option value="bins">Contiguous TE bins</option></select></label>
+            <label hidden>Temporal rank<input id="echo-basis-rank" type="number" min="1" max="7" value="1" required disabled></label>
+            <label hidden>Bin numbers in increasing TE order<input id="echo-bins" type="text" placeholder="1,1,2,2" required disabled></label>
+            <p id="echo-basis-note"></p>
+                <label><input type="checkbox" id="echo-same" required> I verified the same region, slice, receiver gain and coil order for all echoes.</label>
+              </fieldset>
+              <p>The percentile controls preview and PNG contrast. Floating-point magnitudes retain their original values.</p>
+              <label><input type="checkbox" id="echo-align" autocomplete="off"> Align images to the first image (optional)</label>
+              <p>Leave off for different regions. Alignment corrects small in-plane translations only.</p>
+              <fieldset class="local-options" id="echo-registration" hidden disabled>
+                <legend>Spatial registration</legend>
+                <p>Estimate translation on magnitude images, then correct each channel in k-space. Keep the original images for comparison.</p>
+                <div class="array-grid">
+                  <label>Registration image<select id="echo-guide"><option>CS-TV</option><option value="selected">Selected method</option></select></label>
+                  <label>Maximum shift (px)<input id="echo-limit" type="number" min="0.01" max="48" step="any" value="6" required></label>
+                  <label>Step tolerance (px)<input id="echo-tolerance" type="number" min="0.0000001" max="0.01" step="any" value="0.00001" required></label>
+                  <label>Minimum correlation<input id="echo-minimum" type="number" min="0" max="1" step="any" value="0.5" required></label>
+                  <label>Maximum ECC steps<input id="echo-steps" type="number" min="1" max="10000" value="500" required></label>
+                </div>
+                <small>Shifts are also limited to 12 pixels per 256 pixels of the shorter axis. The run stops if alignment fails or reduces correlation.</small>
+                <div class="array-grid" id="echo-guide-controls">
+                  <label>Guide iterations<input id="echo-guide-it" type="number" min="2" max="20" value="3" required></label>
+                  <label>Guide CG steps<input id="echo-guide-cg" type="number" min="1" max="20" value="2" required></label>
+                  <label>Guide TV steps<input id="echo-guide-inner" type="number" min="1" max="50" value="4" required></label>
+                  <label>Guide weight<input id="echo-guide-weight" type="number" min="0.000000000001" max="1" step="any" value="0.002" required></label>
+                </div>
+                <label><input type="checkbox" id="echo-region" required> All included echoes show the same region and slice.</label>
+              </fieldset>
+              <label><input type="checkbox" id="echo-confirm" required> I verified positions, any requested TE values, measurements and trajectory assignments.</label>
+              <p id="echo-check"></p>
+              <button type="submit" id="echo-start" class="primary">Reconstruct series</button>
+            </fieldset>
+          </form>
+          <p id="echo-status" role="status"></p>
+          <button id="echo-stop" class="secondary" hidden>Cancel series</button>
+          <div id="echo-result" hidden>
+            <h3>Last completed series</h3>
+            <div class="echo-comparison">
+              <figure id="echo-reference" hidden><canvas id="echo-independent" role="img" aria-label="Independent CG-SENSE reference"></canvas><figcaption>Independent CG-SENSE</figcaption></figure>
+              <figure id="echo-before" hidden><canvas id="echo-original" role="img" aria-label="Original echo"></canvas><figcaption>Original</figcaption></figure>
+              <figure><canvas id="echo-image" role="img" aria-label="Reconstructed magnitude"></canvas><figcaption id="echo-mode"></figcaption></figure>
+            </div>
+            <p id="echo-motion"></p>
+            <label>Review image <input id="echo-frame" type="range" min="1" step="1"></label>
+            <p id="echo-caption"></p>
+            <canvas id="echo-curve" width="640" height="210" role="img" aria-label="Whole-image mean relative to first echo by TE in milliseconds"></canvas>
+            <div class="review-table" id="echo-metrics"></div>
+          </div>
+        </details>
+        <ol id="pick-list"></ol>
+      </section>
+      <details class="local-options">
+        <summary>More input formats and requirements</summary>
+        <div class="file-cards">
+          <article><h2>Cartesian array</h2>Choose a centered, fully sampled 2D .c64 file. Specify the storage order and scanner settings.</article>
+          <article><h2>Radial array</h2>Pair scan.c64 with scan.nodes.f32 in XY, sample, profile order. Use cycles per pixel.</article>
+          <article><h2>BART CFL</h2>Choose .cfl with a matching .hdr. Use X, Y, 1, channel order.</article>
+          <article><h2>DF pair</h2>Choose a single-channel .df with a matching .traj for one radial slice.</article>
+          <article><h2>Bruker folder</h2>Select a folder to check raw data, parameters and processed images. Incomplete XML support limits this to inspection. Use verified MRD for reconstruction.</article>
+          <article><h2>GE and Philips</h2>Native import unavailable. Select a verified MRD export.</article>
+        </div>
+      </details>
+      <fieldset class="local-options"><legend>Save beside the input</legend>
+        <div class="local-actions">
+          <label><input id="save-julia" type="checkbox" checked> Julia (.jld2)</label>
+          <label><input id="save-png" type="checkbox" checked> PNG previews</label>
+          <label><input id="save-numpy" type="checkbox"> NumPy (.npy, plus .npz for 3D)</label>
+        </div>
+        <p>Each real reconstruction creates a private-use folder with settings. Julia output includes normalized coordinates for radial Siemens scans. Images may be sensitive. Clear all formats for viewing only.</p>
+        <label><input type="checkbox" id="save-volume-mrd"> Include a private MRD copy for the next 3D MRD or array run</label>
+        <p>Select the input first. The copy can contain all groups and identifying metadata. For Siemens use Save as MRD in the inspection panel.</p>
+        <details><summary>Preview the private 3D output folder</summary>
+          <p>Input folder → MRIRecoUI-run-ID → method → recipe/project.json and settings.json. Selected formats add mrd/ when requested, volumes/, maps/ for advanced results, previews/ by echo and slice, and dicom/ for a verified single volume. Raw scanner files stay in place.</p>
+        </details>
+        <div id="dcm-home"><div id="dcm-controls">
+        <details id="dicom-panel" class="local-options">
+          <summary>DICOM magnitude (.dcm)</summary>
+          <p>Inspect the input first. Review detected values and complete missing fields in patient LPS coordinates. Leave export off if geometry is unknown.</p>
+          <p id="dcm-source"></p>
+          <form id="dicom-form">
+            <fieldset id="dicom-fields">
+              <legend>Image geometry</legend>
+              <div class="array-grid">
+                <label>Column spacing X (mm)<input type="number" id="dcm-x" required step="any" min="0.000001"></label>
+                <label>Row spacing Y (mm)<input type="number" id="dcm-y" required step="any" min="0.000001"></label>
+                <label>Slice thickness (mm)<input type="number" id="dcm-thickness" required step="any" min="0.000001"></label>
+                <label>Signed slice step (mm)<input type="number" id="dcm-step" step="any" placeholder="Volumes only"></label>
+                <label>Scanning sequence<select id="dcm-sequence" required><option value="">Select sequence</option><option value="GR">Gradient recalled</option><option value="SE">Spin echo</option><option value="IR">Inversion recovery</option><option value="EP">Echo planar</option><option value="RM">Research mode</option></select></label>
+              </div>
+              <div id="dcm-vectors" class="array-grid"></div>
+              <p>Echoes use a single plane. For volumes specify the signed step along X cross Y. Confirm the first voxel center, not the center of the field of view.</p>
+              <label><input type="checkbox" id="dcm-confirm" required> I verified the geometry and sequence for the next export, including every echo or slice.</label>
+              <div class="local-actions"><button class="primary" id="dcm-enable">Enable next DICOM export</button></div>
+            </fieldset>
+          </form>
+        </details>
+        <p role="status" id="dcm-status"></p>
+        <button id="dcm-off" class="secondary" hidden>Disable DICOM</button>
+        </div></div>
+        <div id="dcm-links" class="local-actions"></div>
+      </fieldset>
+      <div id="output-history" role="status"></div>
+      <div class="file-cards">
+        <article>
+          <span class="mrd-tag">.mrd / .h5 / .hdf5</span>
+          <h2>Cartesian and radial MRD</h2>
+          <p>Select a Cartesian group or review embedded radial coordinates. View a single channel or combine channels with RSS.</p>
+          <button id="file-start" class="primary">Reconstruct my MRD</button>
+        </article>
+        <article>
+          <span class="mrd-tag">.dat / VD and VE</span>
+          <h2>Siemens import</h2>
+          <p>Check the trajectory and reconstruct radial or UTE data directly from a measurement. Saving an MRD is optional.</p>
+          <button id="dat-open" class="secondary">Inspect Siemens .dat</button>
+        </article>
+      </div>
+    </section>
+    <section id="demo" class="lesson" aria-labelledby="demo-title" hidden>
+      <div class="demo-layout">
+        <div>
+        <div class="plane">
+          <canvas id="magnitude" width="128" height="128" role="img" aria-label="Reconstructed magnitude with a small bright marker at the upper left and a bright disk at the lower right" hidden></canvas>
+          <span id="waiting">Waiting for the image</span>
+        </div>
+        <div id="image-caption" hidden>
+          <div class="axis"><span>X → &nbsp; Y ↓</span><span id="visible-size"></span></div>
+          <div id="legend"></div>
+          <div class="axis"><span id="low"></span><span id="high"></span></div>
+        </div>
+        </div>
+        <div>
+          <div class="eyebrow" id="compute-method">MRIRECO.JL · DIRECT</div>
+          <small id="gpu-detail" hidden></small>
+          <h1 id="demo-title" tabindex="-1">Cartesian reconstruction</h1>
+          <p id="dimensions">128 × 128 pixels · One channel · Fully sampled</p>
+          <h2 role="status" id="demo-state"></h2>
+          <small id="compute-job"></small>
+          <button class="primary" id="mpr-open" hidden>Open 3D viewer</button>
+          <button class="secondary" id="v8-open" hidden>Advanced 3D reconstruction</button>
+          <p id="v8-notice" role="status" hidden></p>
+          <div id="demo-outputs" role="status"></div>
+          <div id="demo-dcm" class="local-actions"></div>
+          <progress id="busy" aria-label="Reconstruction in progress"></progress>
+          <p id="viewer-hint"></p>
+          <div id="viewer" hidden>
+            <section id="coil-tools" aria-label="Coil views" hidden>
+              <div class="modes" aria-label="Coil image type">
+                <button id="coil-rss">RSS</button>
+                <button id="coil-image">Channel</button>
+                <button id="coil-map">Sensitivity</button>
+              </div>
+              <div class="coil-options">
+                <label>Receiver <select id="coil-channel"></select></label>
+                <label id="map-label">Map source
+                  <select id="map-source"><option value="2">Estimated</option><option value="3">Known reference</option></select>
+                </label>
+              </div>
+              <p id="coil-note"></p>
+              <button id="cal-open" class="secondary" hidden>Calibrate coils</button>
+              <p id="cal-block" hidden></p>
+              <button id="cg-open" class="primary" hidden>CG-SENSE</button>
+              <button id="cg-tv" class="primary" hidden>CS-TV</button>
+              <button id="cg-rss" hidden>B₀ / RSS</button>
+              <small id="cg-hint" hidden></small>
+            </section>
+            <div class="modes" role="group" aria-label="Image representation">
+              <button id="show-magnitude" aria-pressed="true">Magnitude</button>
+              <button id="show-phase" aria-pressed="false">Phase</button>
+            </div>
+            <div class="slice-nav">
+              <button id="prev-slice" aria-label="Previous slice">−</button>
+              <label for="slice" id="frame-label">Slice</label>
+              <input type="number" min="1" max="5" step="1" id="slice" value="3">
+              <span id="slice-count">of 5</span>
+              <button id="next-slice" aria-label="Next slice">+</button>
+            </div>
+            <label class="slider">Center <input id="center" type="range" min="0" max="100" value="50"><output for="center" id="center-value"></output></label>
+            <label class="slider">Width <input id="width" type="range" min="1" max="200" value="100"><output for="width" id="width-value"></output></label>
+            <div class="axis">
+              <label><input id="crop" type="checkbox"> Center crop · display only</label>
+              <button id="reset-view">Reset display</button>
+            </div>
+            <div class="pin-row">
+              <button id="pin" class="secondary">Pin result</button>
+              <small id="pin-note" role="status">Pin this view to compare it with another result.</small>
+            </div>
+            <details id="summary"><summary>Run summary</summary><p id="run-details"></p></details>
+            <button id="recipe-button" class="primary">Julia recipe</button>
+          </div>
+          <button id="dismiss" class="secondary">Return to practice</button>
+        </div>
+      </div>
+    </section>
+    <fieldset id="guide" hidden aria-label="Guided practice" disabled></fieldset>
+  </main>
+  </div>
+  <footer id="page-footer"><strong>MRIRecoUI</strong><span>Local session</span><span id="gpu" hidden></span><span id="footer-view">Reconstruction</span></footer>
+  <dialog id="dcm-review" aria-label="Review DICOM geometry">
+    <form method="dialog"><button>Return to inspection</button></form>
+  </dialog>
+  <dialog id="lab" aria-labelledby="lab-title">
+    <form id="lab-controls">
+      <div class="row"><h2 id="lab-title">Sampling lab</h2><button type="button" id="lab-close">Close</button></div>
+      <p>Explore five synthetic slices. Change one setting at a time to see how missing samples and noise affect the image.</p>
+      <div class="lab-layout">
+        <div class="lab-fields">
+          <label>Sampling pattern<select id="lab-family">
+            <option value="regular">Cartesian / regular</option>
+            <option value="random">Cartesian / random</option>
+            <option value="radial">Radial spokes</option>
+            <option value="spiral">Spiral interleaves</option>
+          </select></label>
+          <label>Sampling fraction<select id="lab-factor">
+            <option value="1">All</option><option value="2" selected>1/2</option>
+            <option value="4">1/4</option><option value="8">1/8</option>
+          </select></label>
+          <label>Noise (% of signal RMS)<input type="number" id="lab-noise" required min="0" max="50" step="1" value="0"></label>
+          <label><input type="checkbox" id="lab-echo"> Simulate five echoes of one slice</label>
+          <fieldset id="lab-timing" hidden disabled>
+            <legend>Echo timing (ms)</legend>
+            <label>Echo spacing<input type="number" id="lab-spacing" min="1" max="200" value="10" required></label>
+            <label>T2<input type="number" id="lab-t2" min="5" max="1000" value="60" required></label>
+            <label>TR<input type="number" id="lab-tr" min="5" max="20000" value="1000" required></label>
+            <label>T1<input type="number" id="lab-t1" min="10" max="10000" value="800" required></label>
+            <p id="lab-curve" role="status"></p>
+          </fieldset>
+          <label>Random seed<input type="number" id="lab-seed" required min="0" max="999999" step="1" value="42"></label>
+        </div>
+        <figure>
+          <canvas width="256" height="256" id="lab-preview" aria-label="Sampling locations in k-space"></canvas>
+          <figcaption id="lab-count" aria-live="polite"></figcaption>
+        </figure>
+      </div>
+      <p id="lab-tip"></p>
+      <div class="row"><button type="submit" id="lab-run" class="primary">Run experiment</button>
+        <button type="button" id="lab-baseline">Set full Cartesian baseline</button></div>
+    </form>
+  </dialog>
+  <dialog id="projects" aria-labelledby="projects-title">
+    <div class="row"><h2 id="projects-title">Reconstruction projects</h2><form method="dialog"><button>Close</button></form></div>
+    <p>Save a recipe or open one from another session. Projects contain settings, input aliases and file fingerprints. Keep them private. Images and local paths stay out of the project.</p>
+    <div class="local-actions">
+      <button class="primary" id="project-export">Capture latest run</button>
+      <button class="secondary" id="project-open">Open project</button>
+      <input id="project-input" type="file" accept=".json,application/json" hidden>
+    </div>
+    <p id="project-hint"></p>
+    <p id="project-status" role="status"></p>
+    <section id="project-body" hidden>
+      <h3 id="project-title"></h3>
+      <p id="project-summary"></p>
+      <p id="project-engine" role="status"></p>
+      <label id="project-review-label" hidden><input id="project-review" type="checkbox"> I reviewed the engine changes and want to replay with this installation.</label>
+      <div class="local-actions">
+        <button class="primary" id="project-save">Save project</button>
+        <button id="project-report" class="secondary">Redacted report</button>
+        <button id="project-script" class="secondary">Julia script</button>
+        <button id="project-notebook" class="secondary">Julia notebook</button>
+      </div>
+      <details><summary>Review recorded parameters</summary><pre id="project-settings"></pre></details>
+      <h3>Replay locally</h3>
+      <p>Choose the original files in alias order. Julia checks the contents again before replay. A replay replaces the current viewer and comparisons. Check map registration and echo order first.</p>
+      <ol id="project-bindings"></ol>
+      <label id="project-private-label"><input id="project-private" type="checkbox"> Save a private JLD2 result in a new folder beside the input</label>
+      <div class="local-actions">
+        <button class="primary" id="project-replay">Replay project</button>
+        <button class="secondary" id="project-reset">Clear project</button>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="dat-panel" aria-labelledby="dat-heading">
+    <div class="row"><h2 id="dat-heading">Inspect Siemens data</h2><form method="dialog"><button>Close</button></form></div>
+    <button class="secondary" id="dat-geometry" hidden>Review DICOM geometry</button>
+    <p>Check a VD/VE RAID file before reconstruction. Julia reads it locally. Only a technical summary is shared with paired tabs.</p>
+    <div class="mrd-input">
+      <label for="dat-source">Siemens file</label>
+      <select id="dat-source"></select>
+      <button class="secondary" id="dat-refresh">Refresh files</button>
+    </div>
+    <small id="dat-note"></small>
+    <div class="row mrd-actions">
+      <button id="dat-load" class="primary">Inspect file</button>
+      <button id="dat-clear" hidden>Clear report</button>
+    </div>
+    <div id="dat-status" role="status"></div>
+    <progress id="dat-progress" aria-label="Checking Siemens data" hidden></progress>
+    <section id="quick-dat" class="sampling" hidden>
+      <h3>Quick reconstruction</h3>
+      <p id="quick-note" role="status"></p>
+      <button type="button" class="primary" id="quick-run">Reconstruct with defaults</button>
+      <button type="button" class="secondary" id="quick-edit">Advanced settings</button>
+    </section>
+    <div id="dat-result" hidden>
+      <div class="mrd-input">
+        <label for="dat-measurement">Measurement</label>
+        <select id="dat-measurement" aria-describedby="dat-match"></select>
+        <p id="dat-match" role="status"></p>
+        <button id="dat-select" class="secondary">Inspect measurement</button>
+      </div>
+      <div id="dat-detail" hidden>
+        <section id="dat-volume" hidden>
+          <h2>3D acquisition</h2>
+          <label id="dat-group-label">Slice / echo / repetition / average / phase / set
+            <select id="dat-group"></select>
+          </label>
+          <p id="dat-volume-note" role="status"></p>
+          <label id="dat-zero-label" hidden><input id="dat-zero" type="checkbox" autocomplete="off"> Fill missing samples and lines with zeros for this preview</label>
+          <button class="primary" type="button" id="dat-volume-run" hidden>Reconstruct Siemens volume</button>
+        </section>
+        <strong class="mrd-tag" id="dat-kind"></strong>
+        <p id="dat-coverage"></p>
+        <dl id="dat-values"></dl>
+        <small>Indices and center counters start at zero. Channel IDs follow signal column order. The base matrix is a header hint. No crop or image has been generated.</small>
+        <section id="attach-panel" hidden>
+          <h2 id="dat-trajectory-title">2D sampling trajectory</h2>
+          <p id="attach-guide"></p>
+          <div class="local-actions">
+            <p id="trajectory-next" role="status"></p>
+            <button class="primary" id="choose-trajectory">Select trajectory file</button>
+            <button class="secondary" id="reuse-trajectory" hidden>Use shared trajectory</button>
+            <button class="secondary" id="stop-trajectory" hidden>Cancel selection</button>
+          </div>
+          <div class="companion-list" id="dat-companions" hidden></div>
+          <p id="trajectory-note" role="status"></p>
+          <form id="trajectory-form" hidden>
+            <fieldset id="trajectory-settings" class="local-options">
+              <legend>Coordinate mapping</legend>
+              <div id="trajectory-catalog" class="review-table"></div>
+              <p id="trajectory-inference" role="status"></p>
+              <button type="button" id="ute-preset" class="secondary">Use UTE example settings</button>
+              <button type="button" id="normalized-preset" class="secondary" hidden>Use normalized nodes</button>
+              <p id="ute-hint">Check all values against the sequence. The example uses a 128 by 128 grid and a 140 by 140 by 10 mm field of view.</p>
+              <div class="array-grid">
+                <label>Coordinate source<select id="trajectory-source" required>
+                  <option value="">Choose source</option><option value="nominal">Nominal / Pulseq</option>
+                  <option value="measured">Measured</option><option value="explicit">Explicit coordinates</option>
+                </select></label>
+                <label>Input units<select id="trajectory-units" required>
+                  <option value="">Choose units</option><option>cycles/m</option><option>cycles/pixel</option>
+                  <option>rad/m</option><option>rad/pixel</option><option value="grid">Centered grid offsets</option>
+                </select></label>
+                <label>Axis layout<select id="trajectory-layout">
+                  <option value="auto">Detect unique axes</option>
+                  <option value="sample">Flat, samples fastest</option><option value="profile">Flat, profiles fastest</option>
+                </select></label>
+                <label>Component order<select id="trajectory-order"><option value="xy">X then Y</option><option value="yx">Y then X</option></select></label>
+                <label>X polarity<select id="trajectory-signx"><option value="+">Keep X</option><option value="-">Invert X</option></select></label>
+                <label>Y polarity<select id="trajectory-signy"><option value="+">Keep Y</option><option value="-">Invert Y</option></select></label>
+                <button type="button" class="secondary" id="trajectory-transpose">Transpose sample / profile</button>
+                <label hidden>Z polarity<select id="trajectory-signz"><option value="+">Keep Z</option><option value="-">Invert Z</option></select></label>
+                <label hidden>Matrix Z<input required disabled id="trajectory-nz" type="number" min="8" max="512" step="2"></label>
+                <label>Matrix X<input required id="trajectory-nx" type="number" min="8" max="1024" step="2"></label>
+                <label>Matrix Y<input required id="trajectory-ny" type="number" min="8" max="1024" step="2"></label>
+                <label>FOV X (mm)<input required id="trajectory-fx" type="number" min="0.001" max="10000" step="any"></label>
+                <label>FOV Y (mm)<input required id="trajectory-fy" type="number" min="0.001" max="10000" step="any"></label>
+                <label>Slice extent (mm)<input required id="trajectory-fz" type="number" min="0.001" max="10000" step="any"></label>
+              </div>
+              <label id="trajectory-key-label">Dataset names (optional)<input id="trajectory-keys" placeholder="Auto or kx,ky" maxlength="97" pattern="[#a-zA-Z0-9_]{1,48}(,[#a-zA-Z0-9_]{1,48})?"></label>
+              <small>Pulseq ADC arrays are preferred over the gradient raster. For flat ADC vectors, samples usually vary fastest. Only choose this if it matches acquisition order.</small>
+            </fieldset>
+            <fieldset id="trajectory-series" class="local-options">
+              <legend>Series review</legend>
+              <div class="array-grid">
+                <label>Series variable<select id="trajectory-axis"><option value="none">Independent scan</option><option>TE</option><option>TI</option><option>TR</option><option value="delay">Delay</option></select></label>
+                <label>Verified value<input id="trajectory-value" type="number" min="0" max="1000000000" step="any" required disabled></label>
+                <label>Time unit<select id="trajectory-unit" disabled><option>ms</option><option>us</option><option>s</option></select></label>
+              </div>
+              <small>Enter increasing values in file and measurement order. Close this dialog and expand Multi-echo UTE to reconstruct with one gain.</small>
+              <label><input type="checkbox" id="trajectory-share"> Make this file available as the shared trajectory</label>
+            </fieldset>
+            <label><input type="checkbox" id="trajectory-confirm" required> I verified the sequence, ADC order, units and geometry for this measurement.</label>
+            <div class="local-actions"><button class="primary" id="trajectory-submit">Validate trajectory</button></div>
+          </form>
+          <div id="sidecar-option"><small id="sidecar-hint"></small>
+            <button id="attach-trajectory" class="secondary">Check trajectory</button>
+          </div>
+        </section>
+        <section id="dat-trajectory" class="sampling" hidden></section>
+        <section id="conversion">
+          <h2>Save as MRD</h2>
+          <p id="evidence"></p>
+          <p id="conversion-note" role="status"></p>
+          <label id="frequency-label">Verified proton frequency (Hz)
+            <input id="frequency" type="text" inputmode="numeric" maxlength="10" autocomplete="off">
+          </label>
+          <button class="primary" id="save-mrd" disabled>Save MRD</button>
+          <button class="primary" id="reopen" hidden>Open saved MRD</button>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="coil-panel" aria-labelledby="coil-title">
+    <div class="row"><h2 id="coil-title">Explore receiver coils</h2><form method="dialog"><button>Close</button></form></div>
+    <p>Compare eight simulated receivers on the same phantom. Start with their combined image, then explore how each receiver responds across the image.</p>
+    <p><strong>128 × 128 pixels · 8 channels · Direct reconstruction</strong><br>Estimated array budget 13 MiB, excluding Julia and compilation.</p>
+    <button id="coil-run" class="primary">Start coil practice</button>
+    <details id="coil-import">
+      <summary>Compare an external sensitivity map</summary>
+      <p>Use a compatible practice.coil.h5 in the approved input folder. This replaces the known reference for comparison only. All paired tabs can view the maps.</p>
+      <button id="import-run" class="secondary">Start with local maps</button>
+    </details>
+  </dialog>
+  <dialog id="mrd-panel" aria-labelledby="mrd-heading">
+    <div class="row"><h2 id="mrd-heading">Inspect an MRD acquisition</h2><form method="dialog"><button>Close</button></form></div>
+    <button class="secondary" id="mrd-geometry" hidden>Review DICOM geometry</button>
+    <p>Read an ISMRMRD acquisition locally. Inspection does not run a reconstruction or change the original file.</p>
+    <div class="mrd-input">
+      <label for="mrd-source">Source</label>
+      <select id="mrd-source"></select>
+      <button class="secondary" id="mrd-refresh">Refresh list</button>
+    </div>
+    <small id="mrd-note"></small>
+    <div class="row mrd-actions">
+      <button id="mrd-load" class="primary">Load and inspect</button>
+      <button id="mrd-clear" hidden>Clear inspection</button>
+    </div>
+    <div role="status" id="mrd-status"></div>
+    <progress id="mrd-progress" aria-label="Inspecting MRD file" hidden></progress>
+    <div id="mrd-report" hidden>
+      <div class="row"><h3 id="mrd-caption"></h3><strong class="mrd-tag">ISMRMRD · HDF5</strong></div>
+      <dl id="mrd-values"></dl>
+      <section id="mrd-trajectory" class="sampling" hidden></section>
+      <small>Channel counts use the recorded sample matrix. The working memory estimate covers inspection buffers only. It excludes Julia, library overhead and reconstruction.</small>
+      <section id="prep" aria-labelledby="prep-title">
+        <div class="row"><h3 id="prep-title">Prepare image profiles</h3><strong id="prep-state" class="mrd-tag"></strong></div>
+        <p id="prep-counts"></p>
+        <label for="prep-group">Choose an acquired group (zero-based counters)</label>
+        <select id="prep-group"></select>
+        <div role="status" id="prep-preview"></div>
+        <section id="volume-review" hidden aria-labelledby="volume-title">
+          <h3 id="volume-title">3D sampling review</h3>
+          <div id="volume-settings" class="array-grid">
+            <label>Embedded units<select id="volume-unit"></select></label>
+            <label>Partition encoding<select id="volume-family">
+              <option value="other">Explicit XYZ</option>
+              <option value="stars">Stack of stars</option>
+              <option value="spirals">Stack of spirals</option>
+            </select></label>
+            <button type="button" id="volume-check" class="secondary">Validate volume</button>
+          </div>
+          <p id="volume-status" role="status"></p>
+          <div id="volume-projections"></div>
+          <p id="radial3d-plan" role="status"></p>
+          <button type="button" class="primary" id="radial3d-run" hidden>Reconstruct 3D radial</button>
+        </section>
+        <small>Keep readout oversampling. Skip only the marked edge samples. The original file stays unchanged.</small>
+        <p id="file-capability"></p>
+        <div class="row"><button id="prep-apply" class="primary">Prepare profiles</button>
+          <button id="file-run" class="primary" hidden>Reconstruct selected image</button>
+          <button id="prep-undo" hidden>Undo preparation</button></div>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="g3s" aria-labelledby="g3s-title">
+    <div class="row"><h2 id="g3s-title">3D spiral lab</h2><form method="dialog"><button>Close</button></form></div>
+    <p>Follow the orange arm from the center of the XY plane. Compare its height in the XZ view.</p>
+    <form id="g3s-form">
+      <div class="array-grid">
+        <label>Sampling<select id="g3s-mode"><option value="stack">Stack of spirals</option><option value="cones">3D cones</option></select></label>
+        <label>Arms per plane or cone<select id="g3s-count"><option value="16">16 baseline</option><option value="4">4 quarter</option></select></label>
+        <label>Receiver channels<select id="g3s-coils"><option value="1">One / direct</option><option value="4">Four / RSS</option></select></label>
+        <label>Noise relative to signal RMS<select id="g3s-noise"><option value="0">None</option><option value="5">5%</option><option value="15">15%</option></select></label>
+        <label>Noise seed<input type="number" id="g3s-seed" min="0" max="999999" value="42" required></label>
+      </div>
+      <p id="g3s-info" role="status"></p>
+      <div id="g3s-plots"></div>
+      <p>Reconstruct the 64³ phantom and open the 3D viewer. Compare Source with Reconstruction at the bright sphere. Repeat with four arms at the same window and level.</p>
+      <details><summary>Can the array shape tell you the coordinate units?</summary><p>No. Verify the units and signed axes with the acquisition protocol before importing your own samples.</p></details>
+      <button class="primary">Reconstruct spiral phantom</button>
+      <button type="button" class="secondary" id="g3s-planar">Try 2D spiral first</button>
+    </form>
+  </dialog>
+  <dialog id="g3r" aria-labelledby="g3r-title">
+    <div class="row"><h2 id="g3r-title">3D radial lab</h2><form method="dialog"><button>Close</button></form></div>
+    <p>Explore a 64 x 64 x 64 phantom with a 160 mm field of view. Each spoke contains 64 ADC samples. The bright dot marks the center of k-space.</p>
+    <form id="g3r-form">
+      <div class="array-grid">
+        <label>Readout<select id="g3r-mode"><option value="full">Full spoke</option><option value="out">Center out</option></select></label>
+        <label>Spokes<select id="g3r-count"><option value="4096">4,096 baseline</option><option value="1024">1,024 quarter</option></select></label>
+        <label>Receiver channels<select id="g3r-coils"><option value="1">One / direct</option><option value="4">Four / RSS</option></select></label>
+      </div>
+      <p id="g3r-info" role="status"></p>
+      <div id="g3r-plots"></div>
+      <label>Rotate the point cloud<input id="g3r-angle" type="range" min="0" max="360" value="35"></label>
+      <p>1. Rotate the cloud and compare the highlighted spoke in all three planes. Switch readout direction to see where acquisition begins.</p>
+      <p>2. Reconstruct and open the 3D viewer. Switch between Reconstruction and Source at the same voxel. Keep the window and level unchanged.</p>
+      <p>3. Return to practice and repeat with a quarter of the spokes. Look for streaks near the bright sphere. Try four channels and compare RSS with a single receiver.</p>
+      <button class="primary">Reconstruct 3D phantom</button>
+    </form>
+  </dialog>
+  <dialog id="recipe-panel" aria-labelledby="recipe-heading">
+    <div class="row"><h2 id="recipe-heading">Reproduce this reconstruction</h2><form method="dialog"><button>Close</button></form></div>
+    <p>Run this script in a fresh Julia session with MRIReco and FFTW. It recreates all five complex slices. Display settings stay in the browser.</p>
+    <textarea id="recipe" aria-label="Julia reconstruction script" readonly spellcheck="false"></textarea>
+    <div class="row"><button class="primary" id="copy-recipe">Copy recipe</button><button id="save-recipe" class="secondary">Save .jl</button></div>
+    <p role="status" id="copy-status"></p>
+  </dialog>
+  <dialog id="help-panel" aria-labelledby="help-title">
+    <div class="row"><h2 id="help-title">Practice guide</h2><form method="dialog"><button>Close</button></form></div>
+    <p id="mpr-help" hidden>Use the sidebar to jump to an exact voxel or click a plane to move all three crosshairs. X, Y and Z start at 1. Window and level use a shared magnitude scale. Select an individual channel to see phase. The synthetic reference uses LPS coordinates. Real volumes show offsets along acquisition axes from the first voxel.</p>
+    <p>Use the panel button beside MRIRecoUI to show or hide navigation. After reconstruction, choose a slice and switch between magnitude and phase. Center and width adjust the display range. Reset display restores the full middle slice.</p>
+    <p>Choose Inspect Siemens .dat to review a VD/VE file. Select a measurement if more than one contains image profiles. For UTE, choose Select trajectory file, verify the coordinate mapping and review the spacing and ADC order. A matching indexed CSV can also be checked directly. Choose Reconstruct radial to use the checked data directly. Save MRD creates a separate local file.</p>
+    <p>Choose Reconstruct my MRD to inspect local files. For synthetic data choose Guided practice and Inspect example MRD. Select a fully sampled 2D or 3D Cartesian group. Choose Prepare profiles, then reconstruct the image. For multiple channels, use RSS or inspect individual signal columns. The viewer shows the encoded grid in acquisition axes.</p>
+    <p><strong>Reconstruct Cartesian phantom</strong> runs MRIReco.jl on a separate synthetic object. Julia generates its signal and reconstructs five slices. Returning to practice discards the images and restores your previous lesson.</p>
+    <p>Follow the five steps from choosing a sample to reviewing your settings. You can return to any unlocked step.</p>
+    <p>Changing a sample clears later choices. Reset practice returns to the first sample. Neither action affects the server check.</p>
+    <p>Use Tab and Shift+Tab to move, Enter or Space to select, and Escape to dismiss this panel.</p>
+    <p>The lesson choices explain methods. Open Sampling lab to change the phantom sampling, noise and seed. Use Projects to repeat an experiment.</p>
+  </dialog>
+  <dialog id="server-panel" aria-labelledby="title">
+    <div class="row"><h2 id="title">Connecting to Julia…</h2><form method="dialog"><button>Close</button></form></div>
+    <code id="address"></code><p id="intro"></p>
+    <section aria-label="Reconstruction engine">
+      <h3>Reconstruction engine</h3>
+      <p id="engine-source"></p>
+      <p id="engine-presets"></p>
+      <details id="engine-inspect" hidden>
+        <summary>Inspect installed plans</summary>
+        <label>Plan template <select id="engine-plan"></select></label>
+        <pre id="engine-tree"></pre>
+        <small>These types come from the installed MRIReco templates. A template may be available even when the current acquisition cannot use it. Inspect the active settings in CG-SENSE or CS-TV.</small>
+      </details>
+    </section>
+    <section aria-label="Compute resources">
+      <h3>Compute resources</h3>
+      <p id="compute-current"></p>
+      <details id="compute-policy">
+        <summary>Configure compute resources</summary>
+        <fieldset id="compute-fields" disabled>
+          <legend>Next reconstruction</legend>
+          <div class="array-grid">
+            <label>Device preference<select id="compute-device"><option value="auto">Prefer CUDA</option><option value="cpu">CPU reference</option></select></label>
+            <label>Julia worker threads<select id="compute-threads"></select></label>
+            <label>Working buffer limit<select id="compute-limit">
+              <option value="0">Automatic</option><option value="256">256 MiB</option><option value="512">512 MiB</option>
+              <option value="1024">1 GiB</option><option value="2048">2 GiB</option><option value="4096">4 GiB</option><option value="8192">8 GiB</option>
+            </select></label>
+            <label>Display cache<select id="compute-cache"><option value="0">Off</option><option value="4">4 MiB</option><option value="16">16 MiB</option><option value="32">32 MiB</option><option value="64">64 MiB</option></select></label>
+          </div>
+          <p>Automatic reserves 256 MiB of free RAM. The limit checks estimated buffers. Julia, drivers and libraries may use additional memory. Existing method limits still apply.</p>
+          <button id="compute-apply" class="primary">Apply settings</button>
+        </fieldset>
+        <small id="compute-help"></small>
+      </details>
+      <p id="compute-memory"></p>
+      <p id="compute-last"></p>
+      <p id="compute-planes"></p>
+      <button id="compute-clear" class="secondary">Clear display cache</button>
+    </section>
+    <section aria-label="Connection check">
+      <div class="row"><h3>Connection check</h3><span id="phase" role="status">Idle</span></div>
+      <p>Run a 12-second simulated job. You can refresh this page while it runs.</p>
+      <progress id="progress" max="100" value="0" aria-label="Check progress"></progress>
+      <div class="row"><button id="run" class="primary" disabled>Run check</button><span id="count"></span></div>
+    </section>
+    <footer>
+      <button id="control" disabled>Release control</button>
+      <button id="stop" disabled>Stop server</button>
+    </footer>
+  </dialog>
+  <dialog id="ui-alert" role="alertdialog" aria-labelledby="alert-heading" aria-describedby="alert-detail">
+    <div class="alert-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path/></svg>
+    </div>
+    <h2 id="alert-heading"></h2>
+    <p id="alert-detail"></p>
+    <form method="dialog">
+      <button class="secondary" value="cancel" autofocus>Cancel</button>
+      <button class="primary" value="accept"></button>
+    </form>
+  </dialog>
+  <dialog id="comparison" aria-labelledby="comparison-title">
+    <div class="row"><h2 id="comparison-title">Compare results</h2>
+      <button id="compare-close">Close comparison</button></div>
+    <p id="compare-budget"></p>
+    <div class="compare-controls">
+      <label><input type="checkbox" id="link-slices" checked> Link slices</label>
+      <label><input type="checkbox" id="link-window" checked> Link window</label>
+      <label>Absolute difference <select id="delta"><option value="0">Off</option>
+        <option value="2">A − B</option><option value="3">A − C</option></select></label>
+      <button id="clear-pins">Clear pins</button>
+    </div>
+    <p id="compare-scale"></p>
+    <div id="compare-cards"></div>
+    <div id="compare-status" role="status"></div>
+    <canvas id="difference" role="img" aria-label="Absolute difference" hidden></canvas>
+    <h3>Effective settings</h3>
+    <div id="compare-table"></div>
+  </dialog>
+  <dialog id="cal-panel" aria-labelledby="cal-title">
+    <div class="row"><h2 id="cal-title">Coil calibration</h2><button id="cal-close">Close calibration</button></div>
+    <p id="cal-input"></p>
+    <div class="cal-layout">
+      <div>
+        <article><strong>ESPIRiT</strong>
+          <p>Estimate sensitivity maps from the central 24 × 24 samples of the full Cartesian grid. Review the maps before using them for research.</p>
+          <small>4 × 4 kernel · 2% singular value cutoff · Eigenvalue above 0.95</small></article>
+        <article><strong>Noise decorrelation</strong>
+          <label><input id="cal-white" type="checkbox"> Whiten before compression</label>
+          <small id="cal-noise"></small></article>
+        <article><strong>Coil compression</strong>
+          <label>Output channels <select id="cal-rank"></select></label>
+          <small>Keep all channels or project onto a smaller virtual coil basis. Maps and signal use the same basis.</small></article>
+        <div class="cal-actions"><button id="cal-run" class="primary">Estimate maps</button>
+          <button id="cal-reset" hidden>Clear calibration</button></div>
+      </div>
+      <div>
+        <p id="cal-state" role="status"></p>
+        <div id="cal-result" hidden>
+          <canvas id="cal-plane" role="img" aria-label="Calibration preview"></canvas>
+          <div class="cal-controls">
+            <label>Preview <select id="cal-kind"><option value="map">ESPIRiT map</option><option value="image">Coil signal</option><option value="value">Leading eigenvalue</option></select></label>
+            <label>Output <select id="cal-channel"></select></label>
+            <label>Display <select id="cal-mode"><option value="magnitude">Magnitude</option><option value="phase">Phase</option></select></label>
+          </div>
+          <small id="cal-caption"></small>
+          <p id="cal-statistics"></p>
+          <details><summary>Calibration spectrum</summary>
+            <canvas id="cal-spectrum" width="440" height="115" role="img" aria-label="Relative singular values and cutoff"></canvas>
+            <small>Singular values relative to the largest, on a logarithmic scale. The orange line marks 2%.</small>
+          </details>
+        </div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="v8-panel" aria-labelledby="v8-title">
+    <div class="row"><h2 id="v8-title">Advanced 3D reconstruction</h2><form method="dialog"><button>Close</button></form></div>
+    <p id="v8-grid"></p>
+    <form id="v8-form">
+      <fieldset id="v8-controls">
+        <legend>Coil calibration and encoding</legend>
+        <div class="array-grid">
+          <label>Method<select id="v8-method"><option value="cg">CG-SENSE</option><option value="tv">CS-TV</option><option value="rss">Calibrated RSS</option></select></label>
+          <label>Retained channels<input type="number" id="v8-rank" min="2" required></label>
+          <label>3D smoothing passes<input id="v8-passes" type="number" min="0" max="8" value="4" required></label>
+          <label>RSS support threshold<input id="v8-cutoff" type="number" min="0" max="0.5" step="any" value="0.01" required></label>
+        </div>
+        <section id="v8-series" hidden>
+          <label>3D echoes<select id="v8-mode"><option value="single">Selected volume only</option><option value="independent">Independent CG-SENSE</option><option value="joint">Joint CG-SENSE</option></select></label>
+          <fieldset id="v8-pair" hidden disabled>
+            <legend>Match MRD contrasts to echo times</legend>
+            <p>Enter 2–8 echo times in milliseconds. Leave other contrasts blank. We sort by TE and use the selected volume for shared maps. All echoes share one display scale.</p>
+            <div class="array-grid" id="v8-times"></div>
+            <label>Temporal coupling<input id="v8-beta" type="number" step="any" min="0.00000001" max="1" value="0.01" required></label>
+            <label>Temporal basis<select id="v8-basis"><option value="full">Full · one image per echo</option><option value="poly">Polynomial in TE</option><option value="bins">Contiguous TE bins</option></select></label>
+            <label hidden>Temporal rank<input id="v8-basis-rank" type="number" min="1" max="7" value="1" required disabled></label>
+            <label hidden>Bin numbers in increasing TE order<input id="v8-bins" type="text" placeholder="1,1,2,2" required disabled></label>
+            <p id="v8-basis-note"></p>
+            <p id="v8-help"></p>
+            <p id="v8-order" role="status"></p>
+            <p>Series use an absolute L2 weight, without B0 or prewhitening. No image alignment is applied.</p>
+            <label><input type="checkbox" required id="v8-match"> I verified TE values, coil order, intensity units and spatial alignment.</label>
+          </fieldset>
+        </section>
+        <p id="v8-memory"></p>
+        <label><input type="checkbox" id="v8-white"> Prewhiten with matching MRD noise</label>
+        <p id="v8-noise"></p>
+        <p>Reduce the channel count to compress coils. Maps use the direct coil images. Zero smoothing uses voxelwise RSS normalization. Inspect the maps before interpreting the reconstruction.</p>
+        <div id="v8-nufft" class="array-grid">
+          <label>Density<select id="v8-density"><option value="geometry">Radial shell volumes</option><option value="iterative">Iterative density</option></select></label>
+          <label>Density iterations<input id="v8-diters" type="number" min="1" max="20" value="10" required></label>
+          <label>Oversampling<select id="v8-os"><option>2</option><option>1.5</option></select></label>
+          <label>Kernel size<input type="number" id="v8-kernel" min="2" max="4" value="3" required></label>
+        </div>
+        <div id="v8-solver" class="array-grid">
+          <label>Maximum iterations<input type="number" id="v8-it" min="1" max="50" value="6" required></label>
+          <label>Regularization weight<input type="number" id="v8-weight" min="0" max="1" step="any" value="0.001" required></label>
+          <label>Relative tolerance<input type="number" id="v8-tol" min="1e-8" max="0.1" step="any" value="0.00001" required></label>
+        </div>
+        <div id="v8-tv" class="array-grid" hidden>
+          <label>CG steps<input id="v8-cg" type="number" min="1" max="20" value="5" required></label>
+          <label>TV steps<input id="v8-inner" type="number" min="1" max="50" value="10" required></label>
+          <label>ADMM rho<input id="v8-rho" type="number" min="1e-6" max="100" step="any" value="0.1" required></label>
+          <label>Inner tolerance<input id="v8-innerTol" type="number" min="1e-8" max="0.1" step="any" value="0.00001" required></label>
+          <label>Absolute tolerance<input id="v8-absTol" type="number" min="0" max="0.1" step="any" value="0" required></label>
+        </div>
+        <label><input type="checkbox" id="v8-correct"> Correct B0 during encoding</label>
+        <p id="v8-timing"></p>
+        <fieldset id="v8-field" hidden disabled>
+          <legend>Registered acquisition axes</legend>
+          <div class="array-grid">
+            <label>Field source<select id="v8-source"><option value="uniform">Uniform offset</option><option value="csv">3D CSV map</option></select></label>
+            <label>Frequency units<select id="v8-unit"><option>Hz</option><option>rad/s</option></select></label>
+            <label>Polarity<select id="v8-sign"><option value="1">Positive</option><option value="-1">Negative</option></select></label>
+            <label>Frequency multiplier<input id="v8-factor" type="number" min="0.000001" max="10" step="any" value="1" required></label>
+            <label>Echo sample (zero based)<input id="v8-echo" type="number" min="0" step="any" required></label>
+            <label>Spatial expansion error bound<select id="v8-accuracy"><option>1e-7</option><option>1e-6</option><option>1e-5</option></select></label>
+            <label>Uniform frequency<input id="v8-offset" type="number" step="any" value="0" required></label>
+            <label>Uniform decay rate (1/s)<input id="v8-rate" type="number" step="any" min="0" max="2000" value="0" required></label>
+          </div>
+          <label hidden>Registered map<input type="file" id="v8-csv" accept=".csv"></label>
+          <p id="v8-header"></p>
+          <p>Uniform fields use exact sample modulation. Spatial maps use a paired expansion up to order 10 with an automatic error bound. Large phase excursions are blocked.</p>
+          <label><input required type="checkbox" id="v8-confirm"> I checked registration, timing, sign and units for this group.</label>
+        </fieldset>
+      </fieldset>
+      <button class="primary" id="v8-run">Run 3D reconstruction</button>
+      <button type="button" id="v8-stop" hidden>Cancel reconstruction</button>
+    </form>
+    <p id="v8-status" role="status"></p>
+    <button id="v8-view" class="secondary" hidden>Compare in 3D viewer</button>
+    <details id="v8-history" hidden><summary>Residual history</summary><pre id="v8-steps"></pre></details>
+  </dialog>
+  <dialog id="cg-panel" aria-labelledby="cg-title">
+    <div class="row"><h2 id="cg-title">CG-SENSE</h2><button id="cg-close">Close CG-SENSE</button></div>
+    <p id="cg-input"></p>
+    <div class="cal-layout">
+      <div>
+        <article id="cg-maps">
+          <strong>1 · Choose sensitivity maps</strong>
+          <label>Map source <select id="cg-map"></select></label>
+          <small id="cg-guide"></small>
+          <button id="cg-calibrate">Open calibration</button>
+        </article>
+        <article id="cg-limits">
+          <strong>2 · Set the solver limits</strong>
+          <label>Solver and regularizer
+            <select id="cg-pair">
+              <option value="l2">CGNR / L2</option>
+              <option value="tv">ADMM / Total variation</option>
+              <option value="wavelet">ADMM / Wavelet L1</option>
+              <option value="pnp">ADMM / Plug-and-play (experimental)</option>
+            </select>
+          </label>
+          <small id="cg-pnp-note" hidden>Neighbor v1 smooths real and imaginary components separately. Strong smoothing may hide fine detail. Absolute scale only. Start with weight 0.002 and rho 0.1.</small>
+          <small id="cg-wave-note" hidden>Wavelet L1 shrinks Daubechies 2 coefficients. The transform runs on CPU, including during CUDA solves.</small>
+          <details id="cg-plan">
+            <summary>Inspect reconstruction plan</summary>
+            <label>Sample weighting<select id="cg-weighting"><option value="density">Sampling density</option><option value="uniform">Uniform per sample</option></select></label>
+            <label>Regularization scale<select id="cg-normalization"><option value="measurement">Measurement based</option><option value="absolute">Absolute</option></select></label>
+            <p id="cg-plan-info"></p>
+            <p id="cg-plan-note"></p>
+            <small>Changing the solver resets its numerical controls. Only tested solver and regularizer pairs are available.</small>
+          </details>
+          <label><span id="cg-outer">Maximum iterations</span> <input id="cg-limit" type="number" min="1" max="50" step="1" value="10"></label>
+          <label><span id="cg-penalty">L2 weight</span> <input id="cg-l2" type="number" min="0" max="1" step="any" value="0.001"></label>
+          <div id="cg-inner" hidden>
+            <label>CG steps per iteration <input id="cg-cgsteps" type="number" min="1" max="20" value="5"></label>
+            <label>TV steps per iteration <input id="cg-tvsteps" type="number" min="1" max="50" value="10"></label>
+            <small id="cg-tv-note">More inner steps take longer. Try changing only TV strength from 0.002 to 0.02. Stronger smoothing can hide fine structures.</small>
+          </div>
+          <small id="cg-advice">Start with 10 iterations and 0.001. Higher weights penalize image energy more strongly. The solver scales the weight using the measured signal.</small>
+          <details id="cg-advanced">
+            <summary>Advanced solver settings</summary>
+            <label>Relative tolerance <input id="cg-tol" type="number" min="1e-8" max="0.1" step="any" value="0.00001"></label>
+            <div id="cg-admm">
+              <label>ADMM penalty ρ <input id="cg-rho" type="number" min="1e-6" max="100" step="any" value="0.1"></label>
+              <label>Inner CG tolerance <input id="cg-innerTol" type="number" min="1e-8" max="0.1" step="any" value="0.00001"></label>
+              <label>Absolute tolerance <input id="cg-absTol" type="number" min="0" max="0.1" step="any" value="0"></label>
+            </div>
+            <small>Smaller tolerances may require more iterations. The pixel × channel limit is 4,194,304.</small>
+          </details>
+          <button id="cg-default">Restore preset</button>
+          <button id="cg-replay" hidden>Reuse last settings</button>
+          <button id="cg-previous" hidden>Restore previous settings</button>
+        </article>
+        <details id="cg-field">
+          <summary>B₀ and R₂* correction</summary>
+          <p id="cg-timing"></p>
+          <label>Field source <select id="cg-source"><option value="off">Off</option><option value="uniform">Uniform field</option><option value="csv">Registered CSV map</option></select></label>
+          <div id="cg-model" hidden>
+            <label>Frequency units <select id="cg-unit"><option>Hz</option><option>rad/s</option></select></label>
+            <label>Sign <select id="cg-sign"><option value="1">As supplied (+)</option><option value="-1">Invert frequency (−)</option></select></label>
+            <label>Frequency multiplier <input id="cg-factor" type="number" value="1" step="any" min="0" max="10"></label>
+            <div id="cg-uniform">
+              <label>Frequency offset <input id="cg-offset" type="number" value="0" step="any"></label>
+              <label>R₂* (1/s) <input id="cg-rate" type="number" min="0" max="2000" value="0" step="any"></label>
+            </div>
+            <div id="cg-upload" hidden>
+              <button id="cg-template">Download zero-map CSV</button>
+              <label>Local field map <input id="cg-file" type="file" accept=".csv"></label>
+              <canvas id="cg-chart" hidden aria-label="Frequency map from blue through white to red"></canvas>
+              <small id="cg-range"></small>
+            </div>
+            <label>Echo position in ADC samples <input id="cg-echo" type="number" min="0" step="any" placeholder="Required"></label>
+            <small>Zero-based after trimming. Use 0 only if the first sample is the echo. All profiles must share this timing. Signal model exp(−(R₂* + iω)t). Direct RSS uses the adjoint and does not invert relaxation.</small>
+            <label><input id="cg-verify" type="checkbox"> I verified the timing, sign and registration on this grid (X right, Y down).</label>
+            <small id="cg-effective"></small>
+          </div>
+        </details>
+        <div class="cal-actions"><button class="primary" id="cg-run">Run CG-SENSE</button>
+          <button id="cg-cancel" hidden>Cancel CG-SENSE</button></div>
+        <small id="cg-check"></small>
+      </div>
+      <div>
+        <p id="cg-state" role="status"></p>
+        <div id="cg-result" hidden>
+          <canvas id="cg-plane" role="img" aria-label="CG-SENSE result"></canvas>
+          <label>Representation <select id="cg-mode"><option value="magnitude">Magnitude</option><option value="phase">Phase</option></select></label>
+          <small id="cg-caption"></small>
+          <p id="cg-stats"></p>
+          <details><summary id="cg-residual">Normal equation residuals</summary><ol id="cg-history" start="0"></ol></details>
+          <p id="cg-pins"></p>
+          <button id="cg-compare" class="secondary">Compare results</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+<dialog id="array-panel" aria-labelledby="array-heading">
+    <form id="array-form">
+      <h2 id="array-heading">Describe your k-space</h2>
+      <p id="array-info"></p>
+      <div class="array-grid">
+        <label id="ks-dataset-label">Signal array<select id="ks-dataset"></select></label>
+        <label>Sampling<select id="array-layout" required><option value="">Choose sampling</option><option value="cartesian">Cartesian</option><option value="radial">Radial</option><option value="spiral">Spiral out</option><option value="xyz">3D explicit XYZ</option><option value="stars">Stack of stars</option><option value="spirals">Stack of spirals</option></select></label>
+        <label id="ks-depth-label" hidden>Matrix Z<input id="ks-depth" type="number" min="2" max="1024" step="1" required disabled></label>
+        <label id="ks-space-label">Spatial dimensions<select id="ks-space"><option value="">Choose dimensions</option><option value="2">2D</option><option value="3">3D</option></select></label>
+        <label>Axis order<select id="array-order" required></select></label>
+      </div>
+      <fieldset id="ks-review" class="local-options">
+        <legend>Acquisition review</legend>
+        <p id="ks-evidence" role="status"></p>
+        <details><summary>Evidence and alternatives</summary><p id="ks-reasons"></p></details>
+        <div class="local-actions">
+          <button type="button" class="secondary" id="ks-swap">Swap sample and profile</button>
+          <button type="button" class="secondary" id="ks-undo">Undo mapping</button>
+          <button type="button" class="secondary" id="ks-reset">Restore automatic choices</button>
+        </div>
+      </fieldset>
+      <fieldset id="ks-coordinates" hidden disabled>
+        <legend>Sampling coordinates</legend>
+        <div class="companion-list" id="ks-companions" hidden></div>
+        <button type="button" class="secondary" id="ks-pick">Select trajectory file</button>
+        <p id="ks-catalog" role="status"></p>
+        <div class="array-grid" id="ks-map"></div>
+        <label id="ks-z-label" hidden>Z polarity<select id="ks-signz"><option value="+">Keep Z</option><option value="-">Invert Z</option></select></label>
+      </fieldset>
+      <p role="alert" id="ks-error"></p>
+      <p id="array-preview" role="status"></p>
+      <label><input type="checkbox" id="ks-confirm" required> I verified the axes, units and centering or trajectory against the acquisition.</label>
+      <div class="local-actions">
+        <button type="button" class="secondary" id="array-cancel">Cancel</button>
+        <button class="primary" id="ks-prepare">Prepare MRD</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

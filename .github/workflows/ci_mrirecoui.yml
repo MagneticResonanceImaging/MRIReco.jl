@@ -1,0 +1,77 @@
+name: MRIRecoUI
+on:
+  pull_request:
+    paths: ['MRIRecoUI/**', 'src/**', 'Project.toml', 'test/testUI.jl', '.github/workflows/ci_mrirecoui.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        julia: ['1']
+        include:
+          - os: ubuntu-latest
+            julia: '1.10'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      MRIRECOUI_CUDA: 'off'
+      JULIA_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9
+        with:
+          version: ${{ matrix.julia }}
+      - name: Check assets and documentation
+        run: |
+          node MRIRecoUI/test/release.cjs
+          node MRIRecoUI/test/axis-inference.cjs
+      - name: Install and check the integrated launcher
+        shell: bash
+        run: julia --startup-file=no --project=. -e 'using Pkg; Pkg.instantiate(); include("test/testUI.jl")'
+      - name: Install standalone environment
+        shell: bash
+        run: julia --startup-file=no --project=MRIRecoUI -e 'using Pkg; Pkg.instantiate()'
+      - name: Synthetic Julia regression suite
+        if: matrix.os == 'ubuntu-latest' && matrix.julia == '1'
+        run: julia --startup-file=no --project=MRIRecoUI MRIRecoUI/test/runtests.jl
+      - name: Check updated adapters
+        shell: bash
+        run: julia --startup-file=no --project=MRIRecoUI -e 'using MRIRecoUI, Test; for name in ("workspace","sampling_lab","plan_options","advanced_plans"); include("MRIRecoUI/test/"*name*".jl"); end'
+      - name: Install test browsers
+        if: matrix.julia == '1'
+        run: |
+          npm install --no-save --ignore-scripts playwright-core@1.66.1
+          node node_modules/playwright-core/cli.js install chromium firefox
+      - name: Chromium session recovery
+        if: matrix.julia == '1'
+        env:
+          MRIUI_M23: '1'
+        run: node MRIRecoUI/test/browser.cjs
+      - name: Firefox session recovery
+        if: matrix.os == 'ubuntu-latest' && matrix.julia == '1'
+        env:
+          MRIUI_M23: '1'
+          MRIUI_BROWSER: firefox
+        run: node MRIRecoUI/test/browser.cjs
+      - name: Compare the lab with native packages
+        if: matrix.os == 'ubuntu-latest' && matrix.julia == '1'
+        shell: bash
+        run: julia --startup-file=no -e 'using Pkg; Pkg.activate(;temp=true); Pkg.develop([Pkg.PackageSpec(path=p) for p in ("MRIRecoUI","MRISimulation","MRISampling")]); include("MRIRecoUI/test/lab_reference.jl")'
+      - name: Synthetic echo experiment
+        if: matrix.os == 'ubuntu-latest' && matrix.julia == '1'
+        env:
+          MRIUI_WORKSPACE: '1'
+          MRIUI_LAB: '1'
+        run: node MRIRecoUI/test/browser.cjs
+      - name: Registered filter and project replay
+        if: matrix.os == 'ubuntu-latest' && matrix.julia == '1'
+        env:
+          MRIUI_M20: '1'
+          MRIUI_PNP: '1'
+        run: node MRIRecoUI/test/browser.cjs
