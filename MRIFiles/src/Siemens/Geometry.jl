@@ -52,7 +52,7 @@ end
 
 """
     RawAcquisitionData(f::SiemensFile; measurement=nothing, trajectory=:auto,
-                       encodedSize=nothing, encodedFOV=nothing)
+                       encodedSize=nothing, encodedFOV=nothing, reader=:twix)
 
 Convert a single VD/VE image series to MRIBase profiles. For custom 2D
 trajectories supply a 2 × (samples * profiles) matrix in cycles/pixel,
@@ -60,8 +60,8 @@ trajectories supply a 2 × (samples * profiles) matrix in cycles/pixel,
 uses Siemens center counters and retains readout oversampling.
 """
 function MRIBase.RawAcquisitionData(f::SiemensFile; measurement=nothing, trajectory=:auto,
-                                    encodedSize=nothing, encodedFOV=nothing)
-  x = readRawSiemens(f;measurement=measurement)
+                                    encodedSize=nothing, encodedFOV=nothing, reader=:twix)
+  x = readRawSiemens(f;measurement=measurement,reader=reader)
   ps = x.profiles
   ns,nc = size(ps[1].data)
   d = x.metadata.fields
