@@ -1,7 +1,7 @@
 using Test, MRIFiles, MRIBase
 
 # A small independent little-endian fixture. No clinical data or scanner export required.
-function synthetic_raid(path; duplicate=false, packed=false, missing_end=false,
+function synthetic_raid(path; edit_header=identity, channels=[1,2], duplicate=false, packed=false, missing_end=false,
                         planar=false, ramp=false, pulseq=false, badlength=false, measurements=1, reverse=false)
   io = IOBuffer()
   header = """
@@ -33,16 +33,17 @@ function synthetic_raid(path; duplicate=false, packed=false, missing_end=false,
     <ParamLong."alRegridRampdownTime"> { 2 }
     """
   end
+  header = edit_header(header)
   write(io,UInt32(sizeof(header)+4),header)
   for flag in (0x20,0x02000000,0x00400000)
     write(io,UInt32(192),zeros(UInt8,36),UInt64(flag),zeros(UInt8,144))
   end
   for z in 0:(planar ? 0 : 1), y in 0:1
     mask = reverse ? 0x01000000 : 0
-    write(io,UInt32(320 + (packed ? 0x02000000 : 0)),zeros(UInt8,36),UInt64(mask))
-    write(io,UInt16[4,2,y,0,0,z],zeros(UInt8,24),UInt16(2),zeros(UInt8,10),
+    write(io,UInt32(192+64length(channels) + (packed ? 0x02000000 : 0)),zeros(UInt8,36),UInt64(mask))
+    write(io,UInt16[4,length(channels),y,0,0,z],zeros(UInt8,24),UInt16(2),zeros(UInt8,10),
           UInt16[1,planar ? 0 : 1],zeros(UInt8,92))
-    for c in 1:2
+    for c in channels
       write(io,UInt32(((badlength ? 63 : 64) << 8) | 2),zeros(UInt8,20),UInt16(duplicate ? 1 : c),zeros(UInt8,6))
       write(io,ComplexF32[complex(i+10y+100z,c) for i in 1:4])
     end

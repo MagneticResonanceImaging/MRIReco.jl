@@ -26,7 +26,7 @@ function raid_entries(io)
   end
 end
 
-function siemens_header(io, entry)
+function siemens_header(io, entry, discover=nothing)
   seek(io, entry.start)
   len = Int(ltoh(read(io, UInt32)))
   _require(4 <= len <= min(64*1024^2,entry.stop-entry.start), "Invalid measurement header")
@@ -38,6 +38,7 @@ function siemens_header(io, entry)
     end
   end
   text = String(bytes)
+  isnothing(discover) || discover(text)
   fields = Dict{String,Float64}()
   for m in eachmatch(r"(?m)^[ \t]*(sKSpace\.\w+|sSliceArray\.asSlice\[0\]\.\w+|sRXSPEC\.alDwellTime\[0\]|ReadoutOversamplingFactor)\s*=\s*(0x[0-9a-fA-F]+|[-+0-9.eE]+)",text)
     key, value = m.captures
@@ -57,8 +58,8 @@ function siemens_header(io, entry)
    regrid=get(fields,"alRegridMode",0)>1, first=entry.start+len)
 end
 
-function siemens_index(io, entry)
-  meta = siemens_header(io,entry)
+function siemens_index(io, entry, discover=nothing)
+  meta = siemens_header(io,entry,discover)
   offsets = Int[]
   pos = meta.first
   sync = auxiliary = 0
@@ -101,26 +102,34 @@ function inspectSiemens(f::SiemensFile)
   end
 end
 
-function selected_index(io, measurement)
+function selected_index(io, measurement, discover=nothing)
   entries = raid_entries(io)
   if !isnothing(measurement)
     _require(measurement isa Integer && 1 <= measurement <= length(entries),"Invalid measurement")
-    return siemens_index(io,entries[measurement])
+    return siemens_index(io,entries[measurement],discover)
   end
-  candidates = filter(x -> !isempty(x.offsets), [siemens_index(io,e) for e in entries])
+  candidates = filter(pair -> !isempty(last(pair).offsets), [(e,siemens_index(io,e)) for e in entries])
   _require(length(candidates)==1,"Specify measurement explicitly when image selection is ambiguous")
-  only(candidates)
+  entry,selected = only(candidates)
+  if !isnothing(discover)
+    siemens_header(io,entry,discover)
+  end
+  selected
 end
-
-include("TwixSignal.jl")
 
 """Read image profiles in acquisition order without inferring geometry. Optional `profiles` selects
 one-based image indices. MRITwixTools reads bounded blocks by default. Set `reader=:native` for the compatibility reader. Returns profiles, channel IDs and raw line/partition centers."""
 function readRawSiemens(f::SiemensFile; measurement=nothing, profiles=nothing, reader=:twix)
+  _read_siemens(f,measurement,profiles,nothing,reader)
+end
+
+include("TwixSignal.jl")
+
+function _read_siemens(f,measurement,profiles,discover,reader=:twix)
   reader in (:native,:twix) || throw(ArgumentError("Choose :native or :twix"))
   open(f.filename) do io
     _require(Base.ENDIAN_BOM == 0x04030201,"Expected little-endian system")
-    index = selected_index(io,measurement)
+    index = selected_index(io,measurement,discover)
     offsets = isnothing(profiles) ? index.offsets : index.offsets[collect(profiles)]
     _require(!isempty(offsets),"No image profiles")
     image = reader===:twix ? TwixSignal.select_image(f.filename,index.offsets) : nothing
@@ -173,3 +182,5 @@ end
 readRawSiemens(path::AbstractString; kwargs...) = readRawSiemens(SiemensFile(path);kwargs...)
 
 include("Geometry.jl")
+
+include("Conversion.jl")

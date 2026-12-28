@@ -118,6 +118,47 @@ cs = reconstruction(acq, :cs; senseMaps=maps, correctionMap=z)
 
 Check map orientation, sign, encoded grid, ADC times and echo reference in seconds. The T1 example assumes one gradient-echo readout per excitation, with the echo at the encoded center. Verify those assumptions for other sequences. The radial example uses nominal sample spacing and a zero time origin at the first sample. The separate FFT-only TV refinement does not support correction maps. Small synthetic 2D and 3D cases were tested. The private study examples used no measured field map.
 
+## Convert one measurement to ISMRMRD HDF5
+
+Use the local checkout containing the Siemens converter and the MRIBase custom trajectory fix. Keep the destination private. The file contains reconstructable signal even though the converter excludes patient text.
+
+```julia
+using MRIFiles, MRIReco
+src = SiemensFile("t1.dat")
+inspectSiemens(src)
+dest = ISMRMRDFile("t1.h5")
+report = convertSiemensToMRD(src, dest; measurement=2)
+acq = AcquisitionData(dest)
+rss = reconstruction(acq, :rss)
+```
+
+Select the measurement for your file. Omit the keyword when there is only one image measurement. For a single-plane Cartesian GRE the same call retains the oversampled readout. Check `report.grid` and `report.fov` before cropping. For stripped protocols supply the verified `frequency_Hz` from the matching original acquisition. Cartesian overrides take `encodedSize=(nx,ny,nz)` and `encodedFOV=(fx,fy,fz)` in mm including oversampling.
+
+For UTE use the same normalization as `ute.jl`. This example assumes ADC vectors in cycles per metre, a 128 × 128 grid and a 140 mm in-plane FOV. Use the actual acquisition geometry and verify node order.
+
+```julia
+using NPZ
+z = npzread("ute.npz")
+x,y = haskey(z,"x") ? (z["x"],z["y"]) : (z["ktraj_adc_x"],z["ktraj_adc_y"])
+nodes = Float32.(permutedims(hcat(vec(x),vec(y)))) .* Float32(0.140/128)
+dest = ISMRMRDFile("ute.h5")
+report = convertSiemensToMRD(SiemensFile("ute.dat"), dest; measurement=2,
+    trajectory=nodes, encodedSize=(128,128), encodedFOV=(140,140,10))
+acq = AcquisitionData(dest)
+maps = coilMapsFromDirect(acq)
+sense = reconstruction(acq, :sense; senseMaps=maps, iterations=6)
+cs = reconstruction(acq, :cs; senseMaps=maps, iterations=4, iterationsCG=3, iterationsTV=5)
+```
+
+The MRD includes the nodes. Reopening it requires no NPZ. A nominal Pulseq trajectory cannot establish the actual gradient waveform. The converter cannot derive missing angles or a field map. Verify ADC timing and set the trajectory time vector and echo reference for Cartesian B0 correction as in `t1.jl`.
+
+For a full reconstruction comparison with a supported native file, run the following in a fresh session. This example holds two acquisitions and multiple images in memory.
+
+```julia
+include("examples/siemens/mrd.jl")
+compare_siemens_mrd("gre.dat", "gre-check.h5")
+```
+
 ## Attribution
 
 Siemens reader contribution from the **Millennium Institute for Intelligent Healthcare Engineering (iHEALTH)**, Santiago, Chile. The associated research received support from ANID through the Millennium Science Initiative Program (IC120002) and FONDECYT Regular grants 1230666, 1231268 and 1241091. Additional support came from the School of Computer Engineering, University of ValparaÃ­so, Chile, through REXE 2552/2023. We acknowledge the Center of Interdisciplinary Biomedical and Engineering Research for Health (MEDING) and iHEALTH.

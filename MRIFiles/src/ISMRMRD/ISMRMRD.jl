@@ -34,6 +34,11 @@ function MRIBase.RawAcquisitionData(f::ISMRMRDFile, dataset="dataset";
   h5open(f.filename) do h
     headerStr = read(h["/$(dataset)/xml"])
     params = GeneralParameters(headerStr[1])
+    # ISMRMRD calls explicitly sampled, uncategorized trajectories "other".
+    if get(params,"trajectory","") == "other" &&
+       get(get(params,"trajectoryDescription",Dict()),"identifier","") == "MRIBase.custom.2d"
+      params["trajectory"] = "custom"
+    end
 
     M = size(h["/$(dataset)/data"]) # for some reason this is a matrix
 

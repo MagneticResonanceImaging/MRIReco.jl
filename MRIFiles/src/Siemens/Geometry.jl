@@ -62,6 +62,10 @@ uses Siemens center counters and retains readout oversampling.
 function MRIBase.RawAcquisitionData(f::SiemensFile; measurement=nothing, trajectory=:auto,
                                     encodedSize=nothing, encodedFOV=nothing, reader=:twix)
   x = readRawSiemens(f;measurement=measurement,reader=reader)
+  _siemens_raw(x,trajectory,encodedSize,encodedFOV)
+end
+
+function _siemens_raw(x,trajectory,encodedSize,encodedFOV)
   ps = x.profiles
   ns,nc = size(ps[1].data)
   d = x.metadata.fields
