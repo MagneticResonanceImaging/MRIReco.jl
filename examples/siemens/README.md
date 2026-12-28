@@ -4,7 +4,7 @@ These examples run on the local checkout with Julia 1.10 or later. They use a CP
 
 ## Set up the checkout
 
-From the repository root, create a separate Julia environment. The local MRIBase change preserves sample indices for custom trajectories.
+From the repository root, create a separate Julia environment. The local MRIBase change preserves sample indices for custom trajectories. Use the bundled MRIOperators for uniform and 3D B0 maps. The registered 0.4.3 release lacks both fixes even though the checkout has the same version number.
 
 ```julia
 using Pkg
