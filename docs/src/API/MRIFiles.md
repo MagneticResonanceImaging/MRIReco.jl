@@ -27,5 +27,16 @@ JcampdxFile
 ```@docs
 CFLFile
 DFFile
+```
+
+## Siemens VD/VE files
+
+```@docs
+MRIFiles.TwixSignal
+SiemensFile
+inspectSiemens
 readRawSiemens
+siemensRadialNodes
+convertSiemensToMRD
+MRIBase.RawAcquisitionData(::SiemensFile)
 ```
