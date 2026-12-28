@@ -32,6 +32,7 @@ DFFile
 ## Siemens VD/VE files
 
 ```@docs
+MRIFiles.TwixSignal
 SiemensFile
 inspectSiemens
 readRawSiemens
