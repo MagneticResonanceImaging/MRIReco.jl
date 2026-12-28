@@ -109,49 +109,60 @@ function selected_index(io, measurement)
   only(candidates)
 end
 
+include("TwixSignal.jl")
+
 """Read image profiles in acquisition order without inferring geometry. Optional `profiles` selects
-one-based image indices. Returns profiles, channel IDs and raw line/partition centers."""
-function readRawSiemens(f::SiemensFile; measurement=nothing, profiles=nothing)
+one-based image indices. MRITwixTools reads bounded blocks by default. Set `reader=:native` for the compatibility reader. Returns profiles, channel IDs and raw line/partition centers."""
+function readRawSiemens(f::SiemensFile; measurement=nothing, profiles=nothing, reader=:twix)
+  reader in (:native,:twix) || throw(ArgumentError("Choose :native or :twix"))
   open(f.filename) do io
     _require(Base.ENDIAN_BOM == 0x04030201,"Expected little-endian system")
     index = selected_index(io,measurement)
     offsets = isnothing(profiles) ? index.offsets : index.offsets[collect(profiles)]
     _require(!isempty(offsets),"No image profiles")
+    image = reader===:twix ? TwixSignal.select_image(f.filename,index.offsets) : nothing
+    header = read!(seek(io,first(offsets)),zeros(UInt8,192))
+    shape = (Int(_u16(header,48)),Int(_u16(header,50)))
+    blocksize = clamp(div(16*1024^2,8prod(shape)),1,256)
     dwell = get(index.meta.fields,"sRXSPEC.alDwellTime[0]",0.0)/1000
     result = Profile[]
     ids = UInt16[]
     centers = Tuple{Int,Int}[]
     mdh, ch = zeros(UInt8,192), zeros(UInt8,32)
-    for pos in offsets
-      read!(seek(io,pos),mdh)
-      ns,nc = Int(_u16(mdh,48)),Int(_u16(mdh,50))
-      firstscan = isempty(result)
-      _require(firstscan || size(result[1].data)==(ns,nc),"Changing scan dimensions")
-      data = Matrix{ComplexF32}(undef,ns,nc)
-      for j in 1:nc
-        read!(io,ch)
-        _require(_u32(ch,0) >> 8 == 32+8ns,"Invalid channel length")
-        id = _u16(ch,24)
-        firstscan && push!(ids,id)
-        _require(ids[j]==id,"Channel order changed")
-        read!(io,view(data,:,j))
+    for block in Iterators.partition(offsets,blocksize)
+      samples = isnothing(image) ? nothing : TwixSignal.decode(image,block,shape)
+      for (k,pos) in enumerate(block)
+        read!(seek(io,pos),mdh)
+        ns,nc = Int(_u16(mdh,48)),Int(_u16(mdh,50))
+        firstscan = isempty(result)
+        _require(firstscan || size(result[1].data)==(ns,nc),"Changing scan dimensions")
+        data = isnothing(samples) ? Matrix{ComplexF32}(undef,ns,nc) : samples[:,:,k]
+        _require(size(data)==(ns,nc),"Twix samples disagree with acquisition dimensions")
+        for j in 1:nc
+          read!(io,ch)
+          _require(_u32(ch,0) >> 8 == 32+8ns,"Invalid channel length")
+          id = _u16(ch,24)
+          firstscan && push!(ids,id)
+          _require(ids[j]==id,"Channel order changed")
+          isnothing(samples) ? read!(io,view(data,:,j)) : skip(io,8ns)
+        end
+        _require(!firstscan || allunique(ids),"Duplicate channel ID")
+        _require(all(isfinite,data),"Nonfinite channel samples")
+        # Siemens orders line, acquisition, slice, partition before the echo counter.
+        c = EncodingCounters(kspace_encode_step_1=_u16(mdh,52), average=_u16(mdh,54),
+          slice=_u16(mdh,56), kspace_encode_step_2=_u16(mdh,58), contrast=_u16(mdh,60),
+          phase=_u16(mdh,62), repetition=_u16(mdh,64), set=_u16(mdh,66), segment=_u16(mdh,68))
+        pre,post = _u16(mdh,80),_u16(mdh,82)
+        _require(Int(pre)+post < ns,"Invalid sample cutoffs")
+        head = AcquisitionHeader(idx=c,number_of_samples=ns,active_channels=nc,
+          available_channels=nc,scan_counter=_u32(mdh,8),sample_time_us=dwell,
+          discard_pre=pre,discard_post=post,center_sample=_u16(mdh,84))
+        if _u64(mdh,40) & 0x01000000 != 0
+          head.flags |= MRIBase.ACQ_IS_REVERSE
+        end
+        push!(centers,(_u16(mdh,96),_u16(mdh,98)))
+        push!(result,Profile(head,zeros(Float32,0,0),data))
       end
-      _require(!firstscan || allunique(ids),"Duplicate channel ID")
-      _require(all(isfinite,data),"Nonfinite channel samples")
-      # Siemens orders line, acquisition, slice, partition before the echo counter.
-      c = EncodingCounters(kspace_encode_step_1=_u16(mdh,52), average=_u16(mdh,54),
-        slice=_u16(mdh,56), kspace_encode_step_2=_u16(mdh,58), contrast=_u16(mdh,60),
-        phase=_u16(mdh,62), repetition=_u16(mdh,64), set=_u16(mdh,66), segment=_u16(mdh,68))
-      pre,post = _u16(mdh,80),_u16(mdh,82)
-      _require(Int(pre)+post < ns,"Invalid sample cutoffs")
-      head = AcquisitionHeader(idx=c,number_of_samples=ns,active_channels=nc,
-        available_channels=nc,scan_counter=_u32(mdh,8),sample_time_us=dwell,
-        discard_pre=pre,discard_post=post,center_sample=_u16(mdh,84))
-      if _u64(mdh,40) & 0x01000000 != 0
-        head.flags |= MRIBase.ACQ_IS_REVERSE
-      end
-      push!(centers,(_u16(mdh,96),_u16(mdh,98)))
-      push!(result,Profile(head,zeros(Float32,0,0),data))
     end
     (profiles=result,channel_ids=ids,centers=centers,metadata=index.meta)
   end
