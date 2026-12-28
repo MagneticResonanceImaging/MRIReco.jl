@@ -1,5 +1,7 @@
 # MRIRecoUI · Cartesian, radial and UTE reconstruction
 
+**[Start here · Your first reconstruction in six steps](first-reconstruction.md)** — Install the UI, create a synthetic scan, follow the numbered screenshots and find the saved image.
+
 Run MRIReco.jl from a local browser and inspect your first magnitude image. The **Reconstruction** workspace opens first. Choose **Reconstruct my MRD** for local Cartesian, radial or spiral MRD files. Choose **Inspect Siemens .dat** to reconstruct a radial measurement directly or create an MRD. **Guided practice** opens a separate layout with the five-step Bonito.jl lesson, Cartesian phantom and coil exercises. Use **Open practice** when the sidebar is closed.
 
 **Start with a real scan** using the [Siemens UTE walkthrough](guided-reconstruction.md). For an ordered train, see [shared sensitivity maps and B₀](echo-maps.md). Read the [release and upgrade notes](release.md) before updating.

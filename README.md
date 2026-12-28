@@ -41,6 +41,8 @@ Pkg.develop(path=pwd())
 
 ### First run
 
+**[Start here · Your first reconstruction in six steps](MRIRecoUI/first-reconstruction.md)** — Install the UI, create a synthetic scan, follow the numbered screenshots and find the saved image.
+
 In the same Julia environment, launch the browser from any working directory.
 
 ```julia
