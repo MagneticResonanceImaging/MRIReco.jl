@@ -2,6 +2,16 @@
 
 These examples run on the local checkout with Julia 1.10 or later. They use a CPU and do not require Docker. Use research data you are allowed to process. The repository includes a synthetic test generator. Keep human acquisitions, reconstructed images and executed notebooks outside version control.
 
+## Which reader opens the Siemens file?
+
+**[MRITwixTools.jl](https://github.com/MagneticResonanceImaging/MRITwixTools.jl) is the default signal reader** for supported Siemens VD/VE files on this branch. Installing the checkout below brings in the dependency. The adapter was tested with version 0.1.1. No separate import is needed.
+
+- **MRIFiles** inspects measurements, validates channel IDs and acquisition order, and builds MRIBase profiles.
+- **MRITwixTools.jl** decodes the complex samples in blocks without averaging, sorting profiles by line, regridding or removing oversampling.
+- **MRIReco.jl** reconstructs the image. For Pulseq UTE, provide verified ADC coordinates in acquisition order.
+
+Use `reader=:twix` or omit the keyword. To request the previous VD/VE decoder, pass `reader=:native` to `readRawSiemens` or `RawAcquisitionData`. A failed read does not switch decoders automatically. See the [reader API and limitations](https://github.com/cenarius1985/MRIReco.jl/blob/siemens-mrd/MRIFiles/TWIX.md).
+
 ## Set up the checkout
 
 From the repository root, create a separate Julia environment. The local MRIBase change preserves sample indices for custom trajectories. Use the bundled MRIOperators for uniform and 3D B0 maps. The registered 0.4.3 release lacks both fixes even though the checkout has the same version number.
@@ -20,7 +30,7 @@ In a new process start Julia with `julia --project=siemens-env`. Use the measure
 using MRIFiles, MRIReco
 f = SiemensFile("input.dat")
 inspectSiemens(f)
-sample = readRawSiemens(f; measurement=2, profiles=1:4)
+sample = readRawSiemens(f; measurement=2, profiles=1:4, reader=:twix)
 size(first(sample.profiles).data)   # ADC samples × channels
 sample.channel_ids
 ```
@@ -127,10 +137,13 @@ using MRIFiles, MRIReco
 src = SiemensFile("t1.dat")
 inspectSiemens(src)
 dest = ISMRMRDFile("t1.h5")
-report = convertSiemensToMRD(src, dest; measurement=2)
+report = convertSiemensToMRD(src, dest; measurement=2, reader=:twix)
+@assert report.reader == :twix
 acq = AcquisitionData(dest)
 rss = reconstruction(acq, :rss)
 ```
+
+MRIFiles writes the ISMRMRD HDF5 file and verifies it by reading it back. Check `report.reader` to confirm the signal decoder. For a compatibility comparison, pass `reader=:native` and use a new output filename.
 
 Select the measurement for your file. Omit the keyword when there is only one image measurement. For a single-plane Cartesian GRE the same call retains the oversampled readout. Check `report.grid` and `report.fov` before cropping. For stripped protocols supply the verified `frequency_Hz` from the matching original acquisition. Cartesian overrides take `encodedSize=(nx,ny,nz)` and `encodedFOV=(fx,fy,fz)` in mm including oversampling.
 
@@ -152,7 +165,7 @@ cs = reconstruction(acq, :cs; senseMaps=maps, iterations=4, iterationsCG=3, iter
 
 The MRD includes the nodes. Reopening it requires no NPZ. A nominal Pulseq trajectory cannot establish the actual gradient waveform. The converter cannot derive missing angles or a field map. Verify ADC timing and set the trajectory time vector and echo reference for Cartesian B0 correction as in `t1.jl`.
 
-For a full reconstruction comparison with a supported native file, run the following in a fresh session. This example holds two acquisitions and multiple images in memory.
+To compare direct DAT reconstruction with MRD readback, run the following in a fresh session. Both paths use MRITwixTools by default. The automated regression below also compares against the previous decoder. This example holds two acquisitions and multiple images in memory.
 
 ```julia
 include("examples/siemens/mrd.jl")
