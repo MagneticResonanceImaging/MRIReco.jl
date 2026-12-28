@@ -189,6 +189,17 @@ averages(f::RawAcquisitionData) =
   returns the sampled indices for a given `slice` and `contrast` in a `RawAcquisitionData` object.
   """
 function subsampleIndices(f::RawAcquisitionData; slice::Int=1, contrast::Int=1, estimateProfileCenter::Bool=false)
+  # Custom nodes are already in acquisition order, independent of the image grid.
+  if lowercase(get(f.params, "trajectory", "cartesian")) == "custom"
+    count = 0
+    for p in f.profiles
+      h = p.head
+      if h.idx.slice+1 == slice && h.idx.contrast+1 == contrast && h.idx.repetition == 0
+        count += size(p.data,1) - h.discard_pre - h.discard_post
+      end
+    end
+    return collect(1:count)
+  end
   idx = Int64[]
   encSt1 = encSteps1(f)
   encSt2 = encSteps2(f)

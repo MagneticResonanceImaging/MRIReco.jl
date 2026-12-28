@@ -2,11 +2,11 @@ export FieldmapNFFTOp, InhomogeneityData, createInhomogeneityData_
 
 include("ExpApproximation.jl")
 
-mutable struct InhomogeneityData{T, matT <: AbstractArray{Complex{T}, 2}, vecT <: AbstractArray{T, 1}}
+mutable struct InhomogeneityData{T, matT <: AbstractArray{Complex{T}, 2}, vecT <: AbstractArray{T, 1}, mapT <: AbstractArray{Complex{T}}}
   A_k::matT
   C_k::matT
   times::vecT
-  Cmap::matT
+  Cmap::mapT
   t_hat::T
   z_hat::Complex{T}
   method::String
@@ -54,7 +54,7 @@ LinearOperators.storage_type(::FieldmapNFFTOp{T, vecT}) where {T, vecT} = vecT
                         scheduler = DynamicScheduler(),
                         kargs...) where {T,D}
 
-generates a `FieldmapNFFTOp` for two-dimensional images, which evaluates the MRI Fourier signal encoding operator,
+generates a `FieldmapNFFTOp` for two- and three-dimensional images, which evaluates the MRI Fourier signal encoding operator,
 including off-resonance and relaxation, as a weighted sum of NFFTs.
 
 # Arguments:
@@ -109,13 +109,21 @@ function FieldmapNFFTOp(shape::NTuple{D,Int64}, tr::Trajectory,
                         S = Vector{Complex{T}},
                         scheduler = DynamicScheduler(),
                         kargs...) where {T,D}
+  size(correctionmap)==shape || throw(DimensionMismatch("Map must match the encoded grid"))
   nodes,times = kspaceNodes(tr), readoutTimes(tr)
   if echoImage
     times = times .- echoTime(tr)
   end
 
  # create and truncate low-rank expansion
-  cparam = createInhomogeneityData_(vec(times), correctionmap; K=K, alpha=alpha, m=m, method=method, K_tol=K_tol, numSamp=numSamplingPerProfile(tr),step=step)
+  if method == "nfft" && all(==(first(correctionmap)),correctionmap)
+    # A spatially uniform map separates exactly into a single temporal factor.
+    A = reshape(exp.(-first(correctionmap) .* times),:,1)
+    C = ones(Complex{T},1,prod(shape))
+    cparam = InhomogeneityData(A,C,vec(times),correctionmap,zero(T),zero(Complex{T}),method)
+  else
+    cparam = createInhomogeneityData_(vec(times), correctionmap; K=K, alpha=alpha, m=m, method=method, K_tol=K_tol, numSamp=numSamplingPerProfile(tr),step=step)
+  end
   K = size(cparam.A_k,2)
 
   @debug "K = $K"

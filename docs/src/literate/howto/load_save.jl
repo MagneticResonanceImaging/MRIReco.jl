@@ -39,6 +39,21 @@ length(rawData.profiles), size(acqData.kdata[1])
 # default. If the group of a file has another name, loading fails with a `KeyError`, and the name has to be passed as
 # the second argument, for example `AcquisitionData(file, "scan1")`.
 #
+# ## Siemens VD/VE
+#
+# For an uncompressed, single-series Cartesian Twix acquisition, create
+# `f = SiemensFile("input.dat")` and check `inspectSiemens(f)`. If only one measurement
+# contains image data, use `rawData = RawAcquisitionData(f)`. Otherwise pass the
+# one-based measurement number, for example `RawAcquisitionData(f; measurement=2)`.
+# To read selected image profiles without assuming geometry use
+# `readRawSiemens(f; measurement=2, profiles=1:4)`.
+#
+# For a custom 2D trajectory provide coordinates in cycles/pixel and acquisition order
+# with `RawAcquisitionData(f; trajectory=nodes, encodedSize=(128,128), encodedFOV=(140,140,10))`.
+# Replace the example grid and FOV in mm with the actual sequence values. The matrix
+# `nodes` must contain two rows and one column per acquired sample. Use the matching
+# ADC trajectory for Pulseq data. The repository includes T1 and UTE scripts in `examples/siemens`.
+#
 # Raw data from Siemens, GE and Philips scanners can be converted into ISMRMRD files with the converters of the
 # ISMRMRD project: [`siemens_to_ismrmrd`](https://github.com/ismrmrd/siemens_to_ismrmrd),
 # [`ge_to_ismrmrd`](https://github.com/ismrmrd/ge_to_ismrmrd) and
