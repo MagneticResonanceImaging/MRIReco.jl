@@ -4,7 +4,7 @@ These examples run on the local checkout with Julia 1.10 or later. They use a CP
 
 ## Set up the checkout
 
-From the repository root, create a separate Julia environment. The local MRIBase change preserves sample indices for custom trajectories.
+From the repository root, create a separate Julia environment. The local MRIBase change preserves sample indices for custom trajectories. Use the bundled MRIOperators for uniform and 3D B0 maps. The registered 0.4.3 release lacks both fixes even though the checkout has the same version number.
 
 ```julia
 using Pkg
@@ -134,7 +134,7 @@ rss = reconstruction(acq, :rss)
 
 Select the measurement for your file. Omit the keyword when there is only one image measurement. For a single-plane Cartesian GRE the same call retains the oversampled readout. Check `report.grid` and `report.fov` before cropping. For stripped protocols supply the verified `frequency_Hz` from the matching original acquisition. Cartesian overrides take `encodedSize=(nx,ny,nz)` and `encodedFOV=(fx,fy,fz)` in mm including oversampling.
 
-For UTE use the same normalization as `ute.jl`. This example assumes ADC vectors in cycles per metre, a 128 × 128 grid and a 140 mm in-plane FOV. Use the actual acquisition geometry and verify node order.
+For UTE use the same normalization as `ute.jl`. This example assumes ADC vectors in cycles per metre, a 128 Ã— 128 grid and a 140 mm in-plane FOV. Use the actual acquisition geometry and verify node order.
 
 ```julia
 using NPZ
