@@ -71,6 +71,9 @@ jobs:
           Pkg.activate(ENV["PKG_PATH"])
           Pkg.status()
           Pkg.test(ENV["PKG_NAME"], coverage=true)
+      - name: Reconstruct synthetic Siemens files before and after MRD conversion
+        if: matrix.package.name == 'MRIFiles'
+        run: julia --project=MRIFiles --threads=1 test/testSiemensRoundTrip.jl
       - uses: julia-actions/julia-processcoverage@03114f09f119417c3242a9fb6e0b722676aedf38 # v1.2.2
         with:
           directories: ${{ matrix.package.path }}

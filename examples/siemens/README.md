@@ -159,6 +159,29 @@ include("examples/siemens/mrd.jl")
 compare_siemens_mrd("gre.dat", "gre-check.h5")
 ```
 
+## Automated reconstruction regression
+
+The MRIFiles jobs in **All Packages (latest)** run this test on pushes and pull requests.
+It creates temporary VD/VE files for two-channel Cartesian 2D, 15-channel Cartesian 3D
+and 15-channel Pulseq radial 2D with supplied ADC coordinates. These are small synthetic
+fixtures. No scanner files, network datasets or GPU are needed for this test.
+
+For each case the default MRITwixTools path writes a fresh ISMRMRD file. The test
+reopens it and compares its grid, channel count, complex samples and trajectory
+against the native reader. RSS, CG-SENSE and CS-TV are run on both paths with
+the same calibration and random seed. Images must have the expected dimensions,
+be finite and nonzero, and have relative L2 error below 1e-4. This checks round-trip
+consistency. It does not establish diagnostic image quality.
+
+To run all nine comparisons locally from the repository root, start Julia and run
+
+```julia
+using Pkg
+Pkg.activate(; temp=true)
+Pkg.develop([PackageSpec(path=abspath(p)) for p in ("MRIBase", "MRIOperators", "MRIFiles", ".")])
+include("test/testSiemensRoundTrip.jl")
+```
+
 ## Attribution
 
 Siemens reader contribution from the **Millennium Institute for Intelligent Healthcare Engineering (iHEALTH)**, Santiago, Chile. The associated research received support from ANID through the Millennium Science Initiative Program (IC120002) and FONDECYT Regular grants 1230666, 1231268 and 1241091. Additional support came from the School of Computer Engineering, University of Valparaíso, Chile, through REXE 2552/2023. We acknowledge the Center of Interdisciplinary Biomedical and Engineering Research for Health (MEDING) and iHEALTH.
