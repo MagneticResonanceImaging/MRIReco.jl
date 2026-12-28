@@ -2,6 +2,16 @@
 
 These examples run on the local checkout with Julia 1.10 or later. They use a CPU and do not require Docker. Use research data you are allowed to process. The repository includes a synthetic test generator. Keep human acquisitions, reconstructed images and executed notebooks outside version control.
 
+## Which reader opens the Siemens file?
+
+**[MRITwixTools.jl](https://github.com/MagneticResonanceImaging/MRITwixTools.jl) is the default signal reader** for supported Siemens VD/VE files on this branch. Installing the checkout below brings in the dependency. The adapter was tested with version 0.1.1. No separate import is needed.
+
+- **MRIFiles** inspects measurements, validates channel IDs and acquisition order, and builds MRIBase profiles.
+- **MRITwixTools.jl** decodes the complex samples in blocks without averaging, sorting profiles by line, regridding or removing oversampling.
+- **MRIReco.jl** reconstructs the image. For Pulseq UTE, provide verified ADC coordinates in acquisition order.
+
+Use `reader=:twix` or omit the keyword. To request the previous VD/VE decoder, pass `reader=:native` to `readRawSiemens` or `RawAcquisitionData`. A failed read does not switch decoders automatically. See the [reader API and limitations](https://github.com/cenarius1985/MRIReco.jl/blob/siemens-dat/MRIFiles/TWIX.md).
+
 ## Set up the checkout
 
 From the repository root, create a separate Julia environment. The local MRIBase change preserves sample indices for custom trajectories.
@@ -20,7 +30,7 @@ In a new process start Julia with `julia --project=siemens-env`. Use the measure
 using MRIFiles, MRIReco
 f = SiemensFile("input.dat")
 inspectSiemens(f)
-sample = readRawSiemens(f; measurement=2, profiles=1:4)
+sample = readRawSiemens(f; measurement=2, profiles=1:4, reader=:twix)
 size(first(sample.profiles).data)   # ADC samples × channels
 sample.channel_ids
 ```
