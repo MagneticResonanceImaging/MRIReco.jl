@@ -36,5 +36,6 @@ SiemensFile
 inspectSiemens
 readRawSiemens
 siemensRadialNodes
+convertSiemensToMRD
 MRIBase.RawAcquisitionData(::SiemensFile)
 ```
