@@ -5,7 +5,7 @@ const DEFAULT_PLANS_PATH = @path joinpath(@__DIR__, "..", "..", "reco_plans")
 const PLANS = PlanRegistry(modules = [MRIReco, MRIOperators, RegularizedLeastSquares, TomographicProblems])
 AbstractImageReconstruction.registry(::MRI) = PLANS
 
-export MRIRecoPlan
+export MRIRecoPlan, MRIRecoPlans, MRIRecoForm, MRIRecoForms
 """
     MRIRecoPlan(name; kwargs...) -> RecoPlan
 
@@ -14,6 +14,30 @@ AbstractImageReconstruction.jl. `name` is the name of a reconstruction type of M
 in a folder added with `addplans!(MRI(), folder)`, or the path of a plan file. `build(plan)` gives the algorithm.
 """
 MRIRecoPlan(name::AbstractString; kwargs...) = RecoPlan(MRI(), name; kwargs...)
+
+"""
+    MRIRecoPlans() -> Vector{String}
+
+The names of the plans of the modality [`MRI`](@ref) for [`MRIRecoPlan`](@ref) and `reconstruct`: `RecoPlans(MRI())` of
+AbstractImageReconstruction.jl.
+"""
+MRIRecoPlans() = RecoPlans(MRI())
+
+"""
+    MRIRecoForm(name; kwargs...) -> RecoForm
+
+The form `name` of the modality [`MRI`](@ref) with the settings `kwargs`: `RecoForm(MRI(), name; kwargs...)` of
+AbstractImageReconstruction.jl. `name` is one of the names in [`MRIRecoForms`](@ref) or the path of a file with a form.
+"""
+MRIRecoForm(name::AbstractString; kwargs...) = RecoForm(MRI(), name; kwargs...)
+
+"""
+    MRIRecoForms()
+
+The forms of the modality [`MRI`](@ref) with their names, labels and help texts: `RecoForms(MRI())` of
+AbstractImageReconstruction.jl.
+"""
+MRIRecoForms() = RecoForms(MRI())
 
 export reconstruct
 """

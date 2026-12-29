@@ -14,15 +14,20 @@ struct OwnMRI <: AbstractMRIModality end
 
 @testset "Plans" begin
   @testset "registry" begin
-    @test issubset(PLAN_NAMES, plannames(MRI()))
+    @test issubset(PLAN_NAMES, MRIRecoPlans())
     @test testplans(MRI())
     @test_throws ArgumentError MRIRecoPlan("nonexistent")
     # a folder of plans of one's own is searched first
     mktempdir() do dir
       cp(joinpath(pkgdir(MRIReco), "reco_plans", "standard.toml"), joinpath(dir, "ownstandard.toml"))
       addplans!(MRI(), dir)
-      @test first(plannames(MRI())) == "ownstandard"
+      @test first(MRIRecoPlans()) == "ownstandard"
       @test MRIRecoPlan("ownstandard") isa RecoPlan{<:StandardReconstruction}
+      # the shorthands for forms
+      form = RecoForm(MRIRecoPlan("standard"), [FormEntry(:iterations, "solverParams.iterations")]; label = "Own")
+      saveForm(joinpath(dir, "ownform.toml"), form, MRI())
+      @test "ownform" in getproperty.(MRIRecoForms(), :name)
+      @test MRIRecoForm("ownform"; iterations = 3).iterations == 3
       filter!(!=(normpath(dir)), AbstractImageReconstruction.registry(MRI()).paths)
     end
     # the version of the parameters, not of a package: the same for modalities of other packages

@@ -73,7 +73,7 @@ abstract type AbstractMRIModality <: AbstractModality end
 The modality of MRIReco (AbstractImageReconstruction.jl): its registry holds the plans of the reconstruction types,
 found by name in [`reconstruct`](@ref) and [`MRIRecoPlan`](@ref), and the modules whose types plan files name.
 `addplans!(MRI(), folder)` adds a folder of plans of your own, which is searched first, `addmodule!(MRI(), module)` a
-module with parameters of your own, and `plannames(MRI())` lists the plans.
+module with parameters of your own, and [`MRIRecoPlans`](@ref) lists the plans.
 """
 struct MRI <: AbstractMRIModality end
 AbstractImageReconstruction.modality(::Type{<:AbstractMRIRecoAlgorithm}) = MRI()

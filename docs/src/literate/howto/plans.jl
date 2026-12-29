@@ -87,7 +87,7 @@ isapprox(uniformLoaded, uniform; rtol = 1e-6)
 
 # `reconstruction` takes the name as `:reco` as well, and the path of the file works without `addplans!`.
 # Added folders are searched first, the last one added first, and stay added until Julia is restarted, so a plan file
-# there can also replace a built-in type. `plannames(MRI())` lists the plans of all folders. A plan with parameter types
+# there can also replace a built-in type. [`MRIRecoPlans`](@ref) lists the plans of all folders. A plan with parameter types
 # from another module is saved and loaded after `addmodule!(MRI(), module)` with that module.
 #
 # ## Saving a Configured Reconstruction
