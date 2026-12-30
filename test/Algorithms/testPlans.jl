@@ -64,8 +64,8 @@ struct OwnMRI <: AbstractMRIModality end
     @test reconstruct(build(planroundtrip(toPlan(build(plan)))), acqData) ≈ image
     # by name, also with the plan kept between calls
     settings = (; reconSize = (N, N), solver = CGNR, penalties = [L2(1e-3)], iterations = 5)
-    @test reconstruct("standard", acqData; cache = true, settings...) ≈ image
-    @test reconstruct("standard", acqData; cache = true, settings...) ≈ image
+    @test reconstruct("standard", acqData; settings...) ≈ image
+    @test reconstruct("standard", acqData; settings...) ≈ image
   end
 
   @testset "subspace needs a basis" begin

@@ -41,7 +41,7 @@ MRIRecoForms() = RecoForms(MRI())
 
 export reconstruct
 """
-    reconstruct(name::AbstractString, acqData::AcquisitionData; cache = false, kwargs...)
+    reconstruct(name::AbstractString, acqData::AcquisitionData; cache = true, kwargs...)
 
 Reconstruct `acqData` with the plan `name` of the modality [`MRI`](@ref), with the parameters `kwargs`:
 `reconstruct(MRI(), name, acqData; cache, kwargs...)` of AbstractImageReconstruction.jl. `name` is the name of a plan
