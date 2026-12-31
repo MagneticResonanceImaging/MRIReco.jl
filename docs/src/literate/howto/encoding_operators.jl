@@ -1,6 +1,6 @@
 # # [Use Encoding Operators Directly](@id encoding-operators)
 #
-# [`reconstruction`](@ref) builds the encoding operator of an acquisition and solves the reconstruction problem with
+# [`reconstruct`](@ref) builds the encoding operator of an acquisition and solves the reconstruction problem with
 # it. To change one of these steps, for example to add an operator or to follow the iterations of the solver, you can
 # build the operator with MRIOperators yourself and solve the problem with
 # [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/), which MRIReco
@@ -45,7 +45,7 @@ nothing #hide
 # ## Solving the Reconstruction Problem
 #
 # `createLinearSolver` creates a solver of RegularizedLeastSquares.jl for an operator, and `solve!` runs it on the
-# data. `reconstruction` with `"multiCoil"` does two more things. It weights the operator and the data with a diagonal
+# data. `reconstruct` with `"multiCoil"` does two more things. It weights the operator and the data with a diagonal
 # operator, `WeightingOp` from
 # [LinearOperatorCollection.jl](https://juliaimagerecon.github.io/LinearOperatorCollection.jl/stable/), which
 # MRIOperators re-exports. Its diagonal is what [`samplingDensity`](@ref) returns, the square roots of the density
@@ -77,14 +77,13 @@ fig
 
 round.(convergence.convMeas[:residual], sigdigits = 2)
 
-# The result equals that of `reconstruction` with the same parameters:
+# The result equals that of `reconstruct` with the same settings:
 
-params = Dict{Symbol, Any}(:reco => "multiCoil", :reconSize => shape, :senseMaps => sensitivities,
-                           :solver => CGNR, :penalties => [L2(1e-3)],
-                           :normalizeReg => MeasurementBasedNormalization(), :iterations => 10)
-vec(imageCGSENSE) ≈ vec(reconstruction(acqDataSub, params))
+image = reconstruct("multiCoil", acqDataSub; reconSize = shape, senseMaps = sensitivities, solver = "CGNR",
+                    iterations = 10, normalizeReg = "measurement", penalties = [L2(1e-3)])
+vec(imageCGSENSE) ≈ vec(image)
 
-# With noise samples in `:noiseData`, `reconstruction` also decorrelates the coils, see
+# With noise samples in `noiseData`, `reconstruct` also decorrelates the coils, see
 # [Noise Decorrelation](@ref), and for trajectories with circular k-space coverage ([`isCircular`](@ref)), such as
 # radial and spiral ones, it sets the image outside a circle to zero with `circularShutter!`.
 #

@@ -13,11 +13,11 @@ The reconstruction types run the subproblems of different repetitions and, for t
 
 The reason is that a reconstruction builds its operators, such as the encoding operator with its NFFT plan, once per repetition and slice, and the echoes and coils of a slice share them. A task that has its own operators can run in parallel to the others; tasks that share operators with buffers cannot.
 
-Within a subproblem, the operators can run in parallel as well: a block-diagonal operator, such as the encoding of all echoes in `"multiEcho"`, applies its blocks in parallel tasks. These tasks are independent of the parameter `:scheduler` below.
+Within a subproblem, the operators can run in parallel as well: a block-diagonal operator, such as the encoding of all echoes in `"multiEcho"`, applies its blocks in parallel tasks. These tasks are independent of the setting `scheduler` below.
 
 ## Choosing the Scheduler
 
-The parameter `:scheduler` decides how the parallel subproblems run:
+The setting `scheduler` decides how the parallel subproblems run:
 
 - `nothing`, the default, runs them in parallel tasks on the CPU and one after another on the GPU.
 - `:serial` runs them one after another.
@@ -27,10 +27,10 @@ Parallel tasks need several Julia threads, for example `julia --threads=auto`. W
 
 ## Operators of Your Own
 
-Objects of your own that a reconstruction takes, such as a sparsifying transform in `:sparseTrafo` or in `Transformed(W, L1(λ))`, the operators of `:encodingOps` or the denoiser of `PlugAndPlay`, are used as they are by all subproblems that run in parallel. They have to be safe to use from several tasks at the same time, which is not the case for operators that keep buffers, such as `WaveletOp`. For such objects, there are two alternatives:
+Objects of your own that a reconstruction takes, such as a sparsifying transform in `sparseTrafo` or in `Transformed(W, L1(λ))`, the operators of `CustomEncodingParameters` or the denoiser of `PlugAndPlay`, are used as they are by all subproblems that run in parallel. They have to be safe to use from several tasks at the same time, which is not the case for operators that keep buffers, such as `WaveletOp`. For such objects, there are two alternatives:
 
-- Build them for each subproblem: an entry of `:sparseTrafo` can be a function `(S, reconSize) -> W`, and `:penalties` a function `(S, reconSize) -> penalties`. MRIReco calls them for each subproblem, with the storage type `S` of the reconstruction and the image size, like it builds a transform given by name, such as `"Wavelet"`.
-- Run the subproblems one after another with `:scheduler => :serial`.
+- Build them for each subproblem: an entry of `sparseTrafo` can be a function `(S, reconSize) -> W`, and `penalties` can be parameters of your own, see [`AbstractPenaltyParameters`](@ref). MRIReco calls them for each subproblem, with the storage type `S` of the reconstruction and the image size, like it builds a transform given by name, such as `"Wavelet"`.
+- Run the subproblems one after another with `scheduler = :serial`.
 
 [Use a Custom Sparsifying Transform](@ref custom-transform) shows both.
 

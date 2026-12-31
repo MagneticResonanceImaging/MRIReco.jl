@@ -1,6 +1,0 @@
-modality = "MRI"
-syntax = 1
-version = "0.1.0"
-
-[plan]
-_type = "MRIReco.DirectMRIReco"

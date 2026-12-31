@@ -1,8 +1,8 @@
 # # [Use a Custom Sparsifying Transform](@id custom-transform)
 #
-# The iterative reconstructions can apply a penalty of `params[:penalties]` to a transform of the image instead of the
+# The iterative reconstructions can apply a penalty of `penalties` to a transform of the image instead of the
 # image itself, as described in [Reconstruction as an Inverse Problem](@ref inverse-problem). For the wavelet transform,
-# `params[:sparseTrafo] = "Wavelet"` selects it by name. Any other transform `W` takes the place of the name, and
+# `sparseTrafo = "Wavelet"` selects it by name. Any other transform `W` takes the place of the name, and
 # the penalty becomes `Transformed(W, L1(λ))` of
 # [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), the penalty
 # $\lambda \lVert \mathbf{W}\mathbf{x} \rVert_1$, for an operator `W` of
@@ -22,16 +22,9 @@ simParams[:numProfiles] = 48
 simParams[:numSamplingPerProfile] = 2N
 acqData = simulation(image, simParams)
 
-params = Dict{Symbol, Any}()
-params[:reco] = "standard"
-params[:reconSize] = (N, N)
-params[:solver] = ADMM
-params[:vary_rho] = :balance
-params[:iterations] = 50
-params[:normalizeReg] = MeasurementBasedNormalization()
-params[:penalties] = [L1(0.01)]
-params[:sparseTrafo] = "Wavelet"
-imageWavelet = reconstruction(acqData, params)
+settings = (reconSize = (N, N), iterations = 50, normalizeReg = "measurement")
+admm = (; solver = "ADMM", vary_rho = "balance", settings...)
+imageWavelet = reconstruct("standard", acqData; admm..., penalties = [L1(0.005)], sparseTrafo = "Wavelet")
 nothing #hide
 
 # ## An Operator of LinearOperatorCollection.jl
@@ -41,8 +34,8 @@ nothing #hide
 # [Wavelets.jl](https://github.com/JuliaDSP/Wavelets.jl). The Haar wavelet suits the piecewise constant phantom
 # better:
 
-params[:sparseTrafo] = WaveletOp(ComplexF64; shape = (N, N), wt = wavelet(WT.haar))
-imageHaar = reconstruction(acqData, params)
+haarOperator = WaveletOp(ComplexF64; shape = (N, N), wt = wavelet(WT.haar))
+imageHaar = reconstruct("standard", acqData; admm..., penalties = [L1(0.005)], sparseTrafo = haarOperator)
 nothing #hide
 
 # An operator given like this is used by all subproblems of the reconstruction. The data here are a single slice and
@@ -50,13 +43,11 @@ nothing #hide
 
 # The transform can also be written into the penalty directly, which gives the same image:
 
-delete!(params, :sparseTrafo)
-params[:penalties] = [Transformed(WaveletOp(ComplexF64; shape = (N, N), wt = wavelet(WT.haar)), L1(0.01))]
-reconstruction(acqData, params) ≈ imageHaar
+reconstruct("standard", acqData; admm..., penalties = [Transformed(haarOperator, L1(0.005))]) ≈ imageHaar
 
 # ## An Operator of Your Own
 #
-# The operator takes the image as a vector of length `prod(params[:reconSize])`. A matrix `M` becomes such an
+# The operator takes the image as a vector of length `prod(reconSize)`. A matrix `M` becomes such an
 # operator with `LinearOperator(M)`. `LinearOperator(T, nrows, ncols, symmetric, hermitian, prod!, tprod!, ctprod!)`
 # builds one from functions that compute the product and the product with the adjoint in place. As an example, the 2D
 # discrete cosine transform of FFTW.jl gives the same result as `DCTOp` of LinearOperatorCollection.jl:
@@ -67,14 +58,13 @@ function dctOperator(N)
     return LinearOperator(ComplexF64, N * N, N * N, false, false, prod!, nothing, ctprod!)
 end
 
-params[:penalties] = [Transformed(dctOperator(N), L1(0.01))]
-imageDCT = reconstruction(acqData, params)
-params[:penalties] = [Transformed(DCTOp(ComplexF64; shape = (N, N)), L1(0.01))]
-reconstruction(acqData, params) ≈ imageDCT
+imageDCT = reconstruct("standard", acqData; admm..., penalties = [Transformed(dctOperator(N), L1(0.005))])
+builtin = Transformed(DCTOp(ComplexF64; shape = (N, N)), L1(0.005))
+reconstruct("standard", acqData; admm..., penalties = [builtin]) ≈ imageDCT
 
 # ## Reconstructions of Several Images
 #
-# The reconstruction types `"multiEcho"`, `"multiCoilMultiEcho"` and `"multiCoilMultiEchoSubspace"` solve for the
+# The reconstructions `"multiEcho"`, `"multiCoilMultiEcho"` and `"multiCoilMultiEchoSubspace"` solve for the
 # images of all echoes, or of all basis functions, at once. A transform still acts on one image. A name is built for
 # each image; operators are given as a vector with one operator per image, and MRIReco applies each to its image.
 # The vector belongs to one penalty, so for the first penalty it is nested in the vector of the penalties. MRIReco
@@ -85,9 +75,8 @@ simParamsME = Dict{Symbol, Any}(:simulation => "fast", :trajName => "Cartesian",
                                 :T_echo => [2e-2, 4e-2], :seqName => "ME", :refocusingAngles => Float64[pi, pi])
 acqDataME = simulation(shepp_logan(64), simParamsME)
 haarOp() = WaveletOp(ComplexF64; shape = (64, 64), wt = wavelet(WT.haar))
-paramsME = Dict{Symbol, Any}(:reco => "multiEcho", :reconSize => (64, 64), :solver => ADMM, :iterations => 10,
-                             :penalties => [L1(0.01)], :sparseTrafo => [[haarOp(), haarOp()]])
-imageME = reconstruction(acqDataME, paramsME)
+imageME = reconstruct("multiEcho", acqDataME; reconSize = (64, 64), solver = "ADMM", iterations = 10,
+                      penalties = [L1(0.005)], sparseTrafo = [[haarOp(), haarOp()]])
 size(imageME)
 
 # ## Operators and Parallel Subproblems
@@ -100,11 +89,12 @@ size(imageME)
 # as the two operators above:
 
 haar(S, reconSize) = WaveletOp(eltype(S); shape = reconSize, wt = wavelet(WT.haar), S)
-reconstruction(acqDataME, merge(paramsME, Dict{Symbol, Any}(:sparseTrafo => haar))) ≈ imageME
+reconstruct("multiEcho", acqDataME; reconSize = (64, 64), solver = "ADMM", iterations = 10,
+            penalties = [L1(0.005)], sparseTrafo = haar) ≈ imageME
 
-# The penalties can be built in the same way, with a function `(S, reconSize) -> penalties` in `:penalties`, for
-# example for `Transformed(W, L1(λ))` with an operator `W` that keeps buffers. Alternatively, `:scheduler => :serial`
-# runs the subproblems one after another, so that they can use the same operators.
+# A penalty that keeps buffers itself, such as `Transformed(W, L1(λ))`, can be built for each subproblem by parameters of
+# your own, see [`AbstractPenaltyParameters`](@ref). Alternatively, `scheduler = :serial` runs the subproblems one
+# after another, so that they can use the same operators.
 #
 # ## Transforms That Are Not Orthonormal
 #
@@ -119,11 +109,9 @@ reconstruction(acqDataME, merge(paramsME, Dict{Symbol, Any}(:sparseTrafo => haar
 # anisotropic total variation, which ADMM handles as intended, while FISTA diverges, as the largest magnitudes of the
 # two images show:
 
-params[:penalties] = [Transformed(GradientOp(ComplexF64; shape = (N, N)), L1(0.01))]
-imageGradient = reconstruction(acqData, params)
-params[:solver] = FISTA
-imageGradientFISTA = reconstruction(acqData, params)
-params[:solver] = ADMM
+gradient = Transformed(GradientOp(ComplexF64; shape = (N, N)), L1(0.005))
+imageGradient = reconstruct("standard", acqData; admm..., penalties = [gradient])
+imageGradientFISTA = reconstruct("standard", acqData; solver = "FISTA", settings..., penalties = [gradient])
 maximum(abs, imageGradient), maximum(abs, imageGradientFISTA)
 
 # The penalty `TV` computes the same total variation with its own proximal map and needs no transform. For ADMM and
@@ -131,8 +119,8 @@ maximum(abs, imageGradient), maximum(abs, imageGradientFISTA)
 # here both give almost the same image. As in [Iterative Reconstruction](@ref iterative-reconstruction), `TV` gets more
 # inner iterations than by default:
 
-params[:penalties] = [TV(0.01; dims = (:x, :y), iterationsTV = 50)]
-imageTV = reconstruction(acqData, params)
+totalVariation = TV(0.005; dims = (:x, :y), iterationsTV = 50)
+imageTV = reconstruct("standard", acqData; admm..., penalties = [totalVariation])
 nothing #hide
 
 # The figure compares the five reconstructions by the normalized root mean squared deviation from the phantom. Since

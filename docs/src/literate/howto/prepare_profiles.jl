@@ -74,9 +74,9 @@ Colorbar(fig[1, 2], hm)
 fig
 
 # The longer dwell time of the noise readout lowers its noise variance per sample compared with the image data, but
-# does not change the correlation between the coils. The reconstruction types `"multiCoil"`, `"multiCoilMultiEcho"`
+# does not change the correlation between the coils. The reconstructions `"multiCoil"`, `"multiCoilMultiEcho"`
 # and `"multiCoilMultiEchoSubspace"` use these samples to decorrelate the coils when they are passed as
-# `params[:noiseData]`, see [Noise Decorrelation](@ref).
+# `noiseData`, see [Noise Decorrelation](@ref).
 #
 # ## Removing Profiles That Are Not Image Data
 #
@@ -137,10 +137,8 @@ nothing #hide
 acqData = AcquisitionData(rawImage)
 acqDataCropped = AcquisitionData(rawCropped)
 rss(img) = sqrt.(sum(abs2, img[:, :, 1, 1, :, 1]; dims = 3)[:, :, 1])
-paramsFull = Dict{Symbol, Any}(:reco => "direct", :reconSize => (256, 128))
-paramsCropped = Dict{Symbol, Any}(:reco => "direct", :reconSize => (128, 128))
-imageFull = rss(reconstruction(acqData, paramsFull))
-imageCropped = rss(reconstruction(acqDataCropped, paramsCropped))
+imageFull = rss(reconstruct("direct", acqData; reconSize = (256, 128)))
+imageCropped = rss(reconstruct("direct", acqDataCropped; reconSize = (128, 128)))
 acqData.fov, acqDataCropped.fov
 
 # The readout direction is vertical in the figure, and both images are drawn with the same pixel size. With

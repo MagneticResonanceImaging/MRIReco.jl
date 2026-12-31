@@ -54,13 +54,19 @@ ep = EncodingParameters(; correctionMap = cmap, method = "leastsquare", K = 10)
 ```
 """
 @parameter struct EncodingParameters{C <: Union{AbstractArray{<:Complex}, Nothing}} <: AbstractMRIRecoEncodingParameters
+  "Complex map of the off-resonance and the relaxation of each voxel, for two-dimensional data."
   correctionMap::C = nothing
-  
+  "Approximation of the correction, `\"nfft\"` if not given."
   method::Union{String, Nothing} = nothing
+  "Faster iterations for non-Cartesian data, without a correction map."
   toeplitz::Union{Bool, Nothing} = nothing
+  "Size of the grid of the NFFT relative to the image, 1.25 if not given. Larger values are more accurate and slower."
   oversamplingFactor::Union{Float64, Nothing} = nothing
+  "Width of the interpolation of the NFFT in grid points, 3 if not given. Larger values are more accurate and slower."
   kernelSize::Union{Int, Nothing} = nothing
+  "Number of terms of the approximation, 20 if not given. More terms are more accurate and slower."
   K::Union{Int, Nothing} = nothing
+  "Tolerance with which `\"svd\"` chooses the number of terms, 1e-3 if not given."
   K_tol::Union{Float64, Nothing} = nothing
 end
 
@@ -92,6 +98,7 @@ ep = CustomEncodingParameters(; encodingOps=myEncodingOps)
 ```
 """
 @parameter struct CustomEncodingParameters{E} <: AbstractMRIRecoEncodingParameters
+  "The encoding operators."
   encodingOps::E
 end
 
@@ -147,6 +154,7 @@ ep = SubspaceEncodingParameters(; inner=EncodingParameters(), basis=basisMatrix)
     B <: AbstractMatrix
 } <: AbstractMRIRecoEncodingParameters
   inner::E
+  "Temporal basis as a matrix with one row per contrast and one column per basis function."
   basis::B
 end
 

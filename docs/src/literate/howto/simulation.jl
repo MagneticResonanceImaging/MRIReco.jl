@@ -65,15 +65,10 @@ nothing #hide
 
 using CairoMakie
 
-recoParams = Dict{Symbol, Any}()
-recoParams[:reco] = "multiCoil"
-recoParams[:reconSize] = (N, N)
-recoParams[:senseMaps] = params[:senseMaps]
-recoParams[:solver] = CGNR
-recoParams[:penalties] = [L2(1e-3)]
-recoParams[:iterations] = 10
-images = [reconstruction(acqData, recoParams) => "Without noise",
-          reconstruction(noisyData, recoParams) => "SNR 1"]
+settings = (reconSize = (N, N), senseMaps = params[:senseMaps], solver = "CGNR", iterations = 10,
+            penalties = [L2(1e-3)])
+images = [reconstruct("multiCoil", acqData; settings...) => "Without noise",
+          reconstruct("multiCoil", noisyData; settings...) => "SNR 1"]
 
 deviation(x) = round(nrmsd(image, abs.(x[:, :, 1, 1, 1, 1])), sigdigits = 2)
 nodes = kspaceNodes(trajectory(acqData, 1))

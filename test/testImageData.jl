@@ -1,7 +1,7 @@
 using Tomograms: Tomograms, LPS, DefaultSpace, geometry, spacing, voxelsize, space, index_to_world, direction
 
 @testset "Image geometry" begin
-  direct(acq, sz) = reconstruction(acq, Dict{Symbol,Any}(:reco => "direct", :reconSize => sz))
+  direct(acq, sz) = reconstruct("direct", acq; reconSize = sz)
   peak(img) = Tuple(argmax(abs.(parent(img))))
   R = [cosd(30) -sind(30) 0; sind(30) cosd(30) 0; 0 0 1]
   r, p, s = Tuple(R[:, 1]), Tuple(R[:, 2]), Tuple(R[:, 3])

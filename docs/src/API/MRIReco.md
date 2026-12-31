@@ -4,25 +4,17 @@ MRIReco provides the image reconstruction of the framework. Of the packages in t
 
 ## Reconstruction
 
-[Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary.
-
-```@docs
-MRIReco.reconstruction
-MRIReco.defaultRecoParams
-```
-
-## Reconstruction Plans
-
-`reconstruction` translates the parameter dictionary into a reconstruction plan of
-[AbstractImageReconstruction.jl](https://github.com/JuliaImageRecon/AbstractImageReconstruction.jl) and runs it.
-A plan for each reconstruction type is stored in `reco_plans/` and can be loaded with `MRIRecoPlan`, e.g.
-`MRIRecoPlan("multiCoil")`, or run directly with `reconstruct("multiCoil", acqData; kwargs...)`.
-[Configure a Reconstruction with Plans](@ref configure-plans) shows how to use them.
+[Reconstructions](@ref reconstructions) describes the reconstructions with all settings of their forms. Behind each form is a reconstruction plan of [AbstractImageReconstruction.jl](https://github.com/JuliaImageRecon/AbstractImageReconstruction.jl). Both are stored in the folder `reconstructions`. [Configure a Reconstruction](@ref configure-plans) shows how to use them.
 
 ```@autodocs
 Modules = [MRIReco]
-Pages = ["Algorithms/Algorithms.jl", "Algorithms/Plans.jl", "Algorithms/Direct.jl"]
+Pages = ["Algorithms/Algorithms.jl", "Algorithms/Plans.jl", "Algorithms/Direct.jl", "deprecated.jl"]
 Private = false
+```
+
+```@docs
+MRIReco.MRIReco
+MRIReco.help
 ```
 
 ### Iterative Reconstructions

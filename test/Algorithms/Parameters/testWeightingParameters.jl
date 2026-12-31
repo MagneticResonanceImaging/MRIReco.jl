@@ -66,7 +66,7 @@ function testWeightingParameters(arrayType=Array, T=Float64)
     @testset "the weights act in the reconstruction" begin
       # custom weights with the uniform values give the image of uniform weights, others give another image
       function reco(weightingParams)
-        solverParams = LeastSquaresSolverParameter(solver = CGNR, iterations = 3, regParams = RegularizationParameters(
+        solverParams = LeastSquaresSolverParameter(solver = CGNRSpec(; iterations = 3), regParams = RegularizationParameters(
                                                    penalties = [L2(T(1e-3))]))
         algo = StandardReconstruction(; reconSize = shape, encodingParams = EncodingParameters(), weightingParams,
                                       solverParams)

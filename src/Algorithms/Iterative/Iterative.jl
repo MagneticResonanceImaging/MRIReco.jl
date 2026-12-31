@@ -58,6 +58,10 @@ end
 # the vector type the reconstruction computes with, complex in the precision T of the data
 storagetype(arrayType, ::Type{T}) where T = typeof(arrayType{Complex{T}}(undef, 0))
 
+# the size of the image of all slices
+volumeSize(reconSize::NTuple{2, Int}, numSlice::Int) = (reconSize..., numSlice)
+volumeSize(reconSize::NTuple{3, Int}, numSlice::Int) = reconSize
+
 # a vector in the storage S, in its element type, for example the data of a subproblem on the device of its context
 tostorage(S, x::AbstractVector) = convert(S, x)
 
@@ -73,6 +77,12 @@ function iterativeDomain(acqData::AcquisitionData, reconSize::NTuple; echoes::In
   sz = (volumeSize(reconSize, numSlices(acqData))..., echoes, coils, numRepetitions(acqData))
   return imageDomain(acqData, sz; echotimes)
 end
+
+# The scheduler and the options of the operators for an array type
+scheduler(::Type{<:AbstractArray}) = DynamicScheduler()
+copyOpsFn(::Type{<:AbstractArray}) = copy
+# TODO also set nfftParams with new lower bound to MRIOperators 0.4.2
+normalOpParams(::Type{aT}) where aT <: AbstractArray = (; :copyOpsFn => copyOpsFn(aT), MRIOperators.fftParams(aT)...)
 
 get_scheduler(::Nothing, arrayType) = scheduler(arrayType)
 get_scheduler(scheduler, arrayType) = scheduler

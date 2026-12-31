@@ -6,11 +6,11 @@
 #
 # ![Data flow: MRIFiles reads a raw data file into RawAcquisitionData and writes it back. RawAcquisitionData is
 # converted into AcquisitionData and back. AcquisitionData can also be created by simulation with MRISimulation.
-# The function reconstruction from MRIReco turns AcquisitionData and a dictionary of parameters into an image stored
+# The function reconstruct from MRIReco turns AcquisitionData and the settings of a reconstruction into an image stored
 # as a Tomogram.](../../assets/data-flow.svg)
 #
 # Raw data is read from a file into a [`RawAcquisitionData`](@ref) object and converted into an
-# [`AcquisitionData`](@ref) object, which the [`reconstruction`](@ref) function turns into an image. `AcquisitionData`
+# [`AcquisitionData`](@ref) object, which the [`reconstruct`](@ref) function turns into an image. `AcquisitionData`
 # can also be created by [`simulation`](@ref). In the diagram, functions are drawn with round ends, and arrows with
 # two heads mark conversions that work in both directions.
 #
@@ -204,10 +204,7 @@ length(acqDataRegular.subsampleIndices[1]), size(E)
 # and a grid that places the voxels in physical space. It always has six dimensions. Their names, axes and grid can be
 # read with the functions of Tomograms.jl, which `using MRIReco` loads:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (320, 320)
-image = reconstruction(acqData, params)
+image = reconstruct("direct", acqData)
 dims(image)
 
 # The first three dimensions are spatial, and for 2D data the slices are stored along `z`. The fourth dimension,

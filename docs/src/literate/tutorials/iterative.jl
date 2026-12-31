@@ -3,7 +3,7 @@
 # Acquiring fewer k-space samples shortens the scan, but a direct reconstruction of undersampled data shows artifacts.
 # An iterative reconstruction instead searches for the image that agrees best with the measured samples, and it can
 # use prior knowledge about the image. This tutorial undersamples single-coil data and compares the direct
-# reconstruction with the iterative reconstruction type `"standard"`.
+# reconstruction with the iterative reconstruction `"standard"`.
 #
 # Besides MRIReco, the tutorial needs MRIFiles to read the data, MRISampling to undersample it and CairoMakie for the
 # plots. We use the same plotting function as in [Direct Reconstruction](@ref direct-reconstruction).
@@ -35,10 +35,7 @@ datadir = ensure_artifact_installed("MRIRecoDocsData", artifacts; io = devnull)
 filename = joinpath(datadir, "acqDataBrainSim100.h5")
 acqData = AcquisitionData(ISMRMRDFile(filename))
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (256, 256)
-referenceImage = abs.(reconstruction(acqData, params)[:, :, 1, 1, 1, 1])
+referenceImage = abs.(reconstruct("direct", acqData)[:, :, 1, 1, 1, 1])
 nothing #hide
 
 # ## Undersampling
@@ -58,7 +55,7 @@ nothing #hide
 # The direct reconstruction treats the missing samples as zeros, which causes aliasing artifacts. We measure the
 # deviation from the reference with [`nrmsd`](@ref), the normalized root mean squared deviation:
 
-directImage = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
+directImage = abs.(reconstruct("direct", acqDataSub)[:, :, 1, 1, 1, 1])
 deviation(image) = round(nrmsd(referenceImage, image), sigdigits = 2)
 showimages([referenceImage, samplingMask, directImage],
            ["Fully sampled", "Sampling mask",
@@ -66,7 +63,7 @@ showimages([referenceImage, samplingMask, directImage],
 
 # ## Iterative Reconstruction
 #
-# The reconstruction type `"standard"` solves the regularized least-squares problem
+# The reconstruction `"standard"` solves the regularized least-squares problem
 # ```math
 # \underset{\mathbf{x}}{\operatorname{argmin}} \;
 # \frac{1}{2}\lVert \mathbf{E}\mathbf{x} - \mathbf{b} \rVert_2^2 + \mathrm{R}(\mathbf{x}),
@@ -82,13 +79,8 @@ showimages([referenceImage, samplingMask, directImage],
 # We first use CGNR, the conjugate gradient method applied to the normal equations, with a small $\ell_2$
 # regularization, which penalizes $\lVert \mathbf{x} \rVert_2^2$ with a weight set by λ:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "standard"
-params[:reconSize] = (256, 256)
-params[:solver] = CGNR
-params[:penalties] = [L2(1e-3)]
-params[:iterations] = 20
-imageL2 = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
+imageL2 = reconstruct("standard", acqDataSub; solver = "CGNR", iterations = 20, penalties = [L2(1e-3)])
+imageL2 = abs.(imageL2[:, :, 1, 1, 1, 1])
 showimages([referenceImage, directImage, imageL2],
            ["Fully sampled", "Direct, NRMSD $(deviation(directImage))",
             "CGNR and ℓ2, NRMSD $(deviation(imageL2))"])
@@ -102,16 +94,14 @@ showimages([referenceImage, directImage, imageL2],
 # Total variation (TV) regularization, which penalizes $\operatorname{TV}(\mathbf{x})$ with a weight set by λ, favors
 # images that consist of regions with constant intensity, like this simulated brain. We solve the problem with ADMM,
 # which is also the default solver. So that ADMM converges within 50 iterations for every λ used below, we let it
-# adapt its penalty parameter `rho` with `vary_rho = :balance` and use more inner iterations for the TV term than by
-# default, `iterationsTV = 50`. With `MeasurementBasedNormalization`, λ is scaled with the magnitude of the data,
+# adapt its penalty parameter `rho` with `vary_rho = "balance"` and use more inner iterations for the TV term than by
+# default, `iterationsTV = 50`. With `normalizeReg = "measurement"`, λ is scaled with the magnitude of the data,
 # so that the same value works for data of different scale:
 
-params[:solver] = ADMM
-params[:vary_rho] = :balance
-params[:penalties] = [TV(0.03; dims = (:x, :y), iterationsTV = 50)]
-params[:normalizeReg] = MeasurementBasedNormalization()
-params[:iterations] = 50
-imageTV = abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
+settings = (solver = "ADMM", iterations = 50, vary_rho = "balance", normalizeReg = "measurement")
+total_variation(λ) = TV(λ; dims = (:x, :y), iterationsTV = 50)
+imageTV = reconstruct("standard", acqDataSub; settings..., penalties = [total_variation(0.015)])
+imageTV = abs.(imageTV[:, :, 1, 1, 1, 1])
 showimages([referenceImage, directImage, imageTV],
            ["Fully sampled", "Direct, NRMSD $(deviation(directImage))",
             "TV, NRMSD $(deviation(imageTV))"])
@@ -123,31 +113,29 @@ showimages([referenceImage, directImage, imageTV],
 # The weight λ balances the agreement with the measured samples against the regularization. The larger it is, the
 # smoother the image becomes, and if it is too large, details are lost:
 
-lambdas = [0.003, 0.03, 0.3]
+lambdas = [0.0015, 0.015, 0.15]
 images = map(lambdas) do λ
-    params[:penalties] = [TV(λ; dims = (:x, :y), iterationsTV = 50)]
-    abs.(reconstruction(acqDataSub, params)[:, :, 1, 1, 1, 1])
+    image = reconstruct("standard", acqDataSub; settings..., penalties = [total_variation(λ)])
+    abs.(image[:, :, 1, 1, 1, 1])
 end
 showimages(images, ["λ = $λ, NRMSD $(deviation(image))"
                     for (λ, image) in zip(lambdas, images)])
 
-# Because the simulated data contains no noise, even λ = 0.003 gives an image similar to λ = 0.03, while λ = 0.3
+# Because the simulated data contains no noise, even λ = 0.0015 gives an image similar to λ = 0.015, while λ = 0.15
 # loses details. Measured data contains noise, and a small λ leaves more of it in the image. The best value depends
 # on the data, its noise and the undersampling, so it is usually found by comparing several reconstructions.
 #
 # ## Several Penalties and Constraints
 #
 # A penalty is a term of the objective, which the solver weighs against the agreement with the data. A constraint
-# restricts the image to a set, for example `RealProjection()` to real values, and holds regardless of λ. The
-# penalties are a vector, and the solvers ADMM and SplitBregman take any number of them. `:sparseTrafo` gives one
-# entry per penalty, here no transform for TV and the wavelet transform for an $\ell_1$ penalty. All solvers take
-# constraints; CGNR takes only `RealProjection()` and `PositiveProjection()` and applies them once, after its last
+# restricts the image to a set, for example `enforceReal = true` to real values and `enforcePositive = true` to real
+# values that are not negative, and holds regardless of λ. The penalties are a list, and the solvers ADMM and
+# SplitBregman take any number of them. `sparseTrafo` gives one entry per penalty, here no transform for TV and the
+# wavelet transform for an $\ell_1$ penalty. All solvers take constraints; CGNR applies them once, after its last
 # iteration:
 
-params[:penalties] = [TV(0.03; dims = (:x, :y), iterationsTV = 50), L1(0.01)]
-params[:sparseTrafo] = ["", "Wavelet"]
-params[:constraints] = [RealProjection()]
-reconstructed = reconstruction(acqDataSub, params)
+reconstructed = reconstruct("standard", acqDataSub; settings..., penalties = [total_variation(0.015), L1(0.005)],
+                            sparseTrafo = ["", "Wavelet"], enforceReal = true)
 imageCombined = abs.(reconstructed[:, :, 1, 1, 1, 1])
 showimages([referenceImage, imageTV, imageCombined],
            ["Fully sampled", "TV, NRMSD $(deviation(imageTV))",
@@ -165,15 +153,15 @@ all(isreal, reconstructed)
 #   terms and constraints, and that of
 #   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
 # - With several coils, `"standard"` reconstructs the image of each coil separately.
-#   [Multi-Coil Reconstruction](@ref multicoil-reconstruction) shows how the reconstruction type `"multiCoil"`
+#   [Multi-Coil Reconstruction](@ref multicoil-reconstruction) shows how the reconstruction `"multiCoil"`
 #   uses the coil sensitivities to reconstruct a single image from all coils.
 # - With several echoes, `"standard"` reconstructs each echo on its own.
-#   [Multi-Echo Reconstruction](@ref multiecho-reconstruction) shows how the reconstruction type `"multiEcho"`
+#   [Multi-Echo Reconstruction](@ref multiecho-reconstruction) shows how the reconstruction `"multiEcho"`
 #   reconstructs them jointly.
 # - [Undersample k-Space](@ref undersample-kspace) shows how to choose and reproduce a sampling pattern, and
 #   [Use a Custom Sparsifying Transform](@ref custom-transform) how to apply the regularization to other transforms
 #   of the image.
 # - [Parallel Execution](@ref parallel-execution) describes which parts of a reconstruction run in parallel.
-# - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
-#   reference describes [`reconstruction`](@ref) and
+# - [Reconstructions](@ref reconstructions) describes the reconstructions and their settings, and the API reference
+#   describes [`reconstruct`](@ref) and
 #   [`sample_kspace`](@ref sample_kspace(::AcquisitionData, ::Any, ::AbstractString)).

@@ -3,14 +3,14 @@ using Pkg
 isinstalled(pkg::String) = any(x -> x.name == pkg && x.is_direct_dep, values(Pkg.dependencies()))
 
 # Install required packages
-for P in ["HTTP", "CairoMakie", "MRIReco", "MRIFiles", "MRICoilSensitivities"]
+for P in ["HTTP", "CairoMakie", "FFTW", "MRIReco", "MRIFiles", "MRICoilSensitivities"]
   !isinstalled(P) && Pkg.add(P)
 end
 
 # Download data
 include("downloadData.jl")
 
-using CairoMakie, MRIReco, MRIFiles, MRICoilSensitivities, MRIReco.RegularizedLeastSquares, MRIReco.MRIOperators.FFTW
+using CairoMakie, MRIReco, MRIFiles, MRICoilSensitivities, FFTW
 
 ##################
 ## Data Loading ##
@@ -39,29 +39,15 @@ smaps = espirit(acqData2d, (6,6), 30, eigThresh_1=0.04, eigThresh_2=0.98)
 #figure(2, figsize=(4,4))
 #imshow(abs.(smaps[:,:,4,1]))
 
-###############################
-## Reconstruction Parameters ##
-###############################
-params = Dict{Symbol, Any}()
-params[:reco] = "multiCoil"
-params[:reconSize] = Tuple(acqData2d.encodingSize[1:2])
-params[:solver] = ADMM
-params[:reg] = L1Regularization(2.e-1)
-params[:sparseTrafo] = "Wavelet"
-params[:iterations] = 30
-params[:ρ] = 0.1
-params[:absTol] = 1.e-4
-params[:relTol] = 1.e-3
-params[:tolInner] = 1.e-2
-params[:senseMaps] = smaps
-params[:normalizeReg] = MeasurementBasedNormalization()
-
 ############################
 ## Perform reconstruction ##
 ############################
 
 @info "Perform Reconstruction "
-@time img = fftshift( reconstruction(acqData2d, params).data[:,:,:,1,1], 2)
+@time img = reconstruct("multiCoil", acqData2d; senseMaps = smaps, solver = "ADMM", iterations = 30, rho = 0.1,
+                        absTol = 1e-4, relTol = 1e-3, tolInner = 1e-2, normalizeReg = "measurement",
+                        penalties = [L1(0.1)], sparseTrafo = "Wavelet")
+img = fftshift(parent(img)[:, :, :, 1, 1, 1], 2)
 
 ###########################
 ## Visualize the results ##
@@ -70,7 +56,7 @@ params[:normalizeReg] = MeasurementBasedNormalization()
 f = Figure(size = (190, 600))
 for (i, s) in enumerate([1, 2, 3, 4])
   ax = Axis(f[i, 1:4], title = "slice $(sl[s])")
-  heatmap!(ax, abs.(img[:, :, s, 1, 1]))
+  heatmap!(ax, abs.(img[:, :, s]))
   hidedecorations!(ax)
   hidespines!(ax)
 end

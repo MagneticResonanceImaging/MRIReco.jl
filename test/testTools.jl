@@ -19,18 +19,18 @@ using MRIBase
     # a point simulated with 2x readout oversampling ends up where it is without
     # oversampling, at the center and at both edges of the readout direction
     N = 64
-    params = Dict{Symbol, Any}(:reco => "direct", :reconSize => (N, N))
+    direct(acqData) = reconstruct("direct", acqData; reconSize = (N, N))
     for (x, y) in ((N ÷ 2 + 1, N ÷ 2 + 1), (1, 1), (N, 7))
       img = zeros(ComplexF64, N, N, 1)
       img[x, y, 1] = 1
-      ref = reconstruction(simulation(trajectory(Float64, "Cartesian", N, N), img), params)
+      ref = direct(simulation(trajectory(Float64, "Cartesian", N, N), img))
       imgOS = zeros(ComplexF64, 2N, N, 1)
       imgOS[x + N ÷ 2, y, 1] = 1
       raw = RawAcquisitionData(simulation(trajectory(Float64, "Cartesian", N, 2N), imgOS))
       raw.params["encodedFOV"] = [400.0, 200.0, 5.0]
       raw.params["reconFOV"] = [200.0, 200.0, 5.0]
       # the oversampled data has a field of view, the reference not, so the images lie on different grids
-      @test parent(reconstruction(AcquisitionData(remove_oversampling(raw)), params)) ≈ parent(ref)
+      @test parent(direct(AcquisitionData(remove_oversampling(raw)))) ≈ parent(ref)
     end
     # with equal fields of view, there is nothing to remove
     img = zeros(ComplexF64, N, N, 1)
@@ -39,7 +39,7 @@ using MRIBase
     raw = RawAcquisitionData(acq)
     raw.params["encodedFOV"] = [200.0, 200.0, 5.0]
     raw.params["reconFOV"] = [200.0, 200.0, 5.0]
-    ref = reconstruction(acq, params)
-    @test parent(reconstruction(AcquisitionData(remove_oversampling(raw)), params)) ≈ parent(ref)
+    ref = direct(acq)
+    @test parent(direct(AcquisitionData(remove_oversampling(raw)))) ≈ parent(ref)
   end
 end

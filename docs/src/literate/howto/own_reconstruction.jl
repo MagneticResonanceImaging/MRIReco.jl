@@ -122,9 +122,9 @@ numRepetitions(acqData)
 # The penalty `TV` acts along the dimensions it names. Because the repetitions are part of the unknown, it can act
 # along `:repetition` as well as along `:x` and `:y`:
 
-regParams = RegularizationParameters(penalties = [TV(0.01; dims = (:x, :y, :repetition))])
-solverParams = LeastSquaresSolverParameter(solver = ADMM, iterations = 30, regParams = regParams,
-                                           normalizeReg = MeasurementBasedNormalization())
+regParams = RegularizationParameters(penalties = [TV(0.005; dims = (:x, :y, :repetition))])
+solver = ADMMSpec(; iterations = 30, normalizeReg = MeasurementBasedNormalization())
+solverParams = LeastSquaresSolverParameter(; solver, regParams)
 algo = JointRepetitionReconstruction(; reconSize = (N, N), solverParams)
 image = reconstruct(algo, acqData)
 size(image)
@@ -142,7 +142,7 @@ fig
 # ## Next Steps
 #
 # - A plan of the reconstruction type can be saved and used by name like the built-in types, see
-#   [Configure a Reconstruction with Plans](@ref configure-plans) for types that a script defines.
+#   [Configure a Reconstruction](@ref configure-plans) for types that a script defines.
 # - A method for `MRIReco.Volume` adds three-dimensional encoding: it states the problem without the `@separate z`
 #   line, with the volume as slice 1 of the data. `MRIReco.paralleldims` of the type for `MRIReco.Volume` is then
 #   `()`, since the default `(:repetition,)` names a dimension this type does not separate along; with `()`, the

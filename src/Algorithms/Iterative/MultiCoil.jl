@@ -25,8 +25,11 @@ are reconstructed independently.
     S <: LeastSquaresSolverParameter,
     C <: AbstractCoilParameters
 } <: AbstractIterativeMRIRecoAlgorithm
+  "The size of the image. The encoding size of the data if not given."
   reconSize::RS = nothing
+  "The array type of the device, such as `CuArray` for an NVIDIA GPU."
   arrayType::Type{AT} = Array
+  "How slices and repetitions run in parallel, such as `:serial` for one after another. It changes the computing time, not the image."
   scheduler::SC = nothing
   encodingParams::E
   weightingParams::W

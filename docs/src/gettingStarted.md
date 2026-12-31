@@ -47,10 +47,7 @@ nothing # hide
 `acqData` is an [`AcquisitionData`](@ref) object that holds the simulated k-space data together with the trajectory. A direct reconstruction applies the adjoint of the Fourier encoding to the density-compensated data:
 
 ```@example gettingstarted
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (N, N)
-image = reconstruction(acqData, params)
+image = reconstruct("direct", acqData; reconSize = (N, N))
 size(image)
 ```
 
@@ -73,4 +70,4 @@ fig
 - The tutorials walk through complete reconstructions step by step, starting with [Direct Reconstruction](@ref direct-reconstruction) and [Iterative Reconstruction](@ref iterative-reconstruction).
 - The how-to guides show how to solve specific tasks, such as [simulating k-space data](@ref simulate-kspace), [loading and saving raw data](@ref load-save), [binning profiles](@ref binning), [extracting Cartesian k-space data](@ref extract-kspace) or [running a reconstruction on the GPU](@ref gpu-reconstruction).
 - The explanations describe the design of the packages and the concepts behind them, for example the [data model](@ref data-model) and [reconstruction as an inverse problem](@ref inverse-problem).
-- [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys that [`reconstruction`](@ref) takes, and [Configure a Reconstruction with Plans](@ref configure-plans) shows the reconstruction plans that it fills with them. The API reference describes the functions and types of each package.
+- [Reconstructions](@ref reconstructions) describes all reconstructions with their settings, and [Configure a Reconstruction](@ref configure-plans) shows how to use their forms and plans. The API reference describes the functions and types of each package.

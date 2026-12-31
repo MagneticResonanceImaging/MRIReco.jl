@@ -26,7 +26,7 @@
 # keeps the reconstruction on the CPU, and the GPU array type `CuArray` moves it to the GPU:
 # ```julia
 # using MRIReco, CUDA
-# params[:arrayType] = CuArray
+# reconstruct("direct", acqData; arrayType = CuArray)
 # ```
 # Pass the type without parameters. MRIReco.jl adds the element type, which follows from the data, so for example
 # `CuArray{ComplexF32}` fails.
@@ -44,20 +44,12 @@ artifacts = joinpath(pkgdir(MRIReco), "docs", "Artifacts.toml")
 datadir = ensure_artifact_installed("MRIRecoDocsData", artifacts; io = devnull)
 acqData = AcquisitionData(ISMRMRDFile(joinpath(datadir, "knee_3dFSE_slice170.h5")))
 
-params = Dict{Symbol, Any}()
-params[:reco] = "multiCoil"
-params[:reconSize] = (320, 320)
-params[:senseMaps] = espirit(acqData)
-params[:solver] = CGNR
-params[:penalties] = [L2(1e-3)]
-params[:normalizeReg] = MeasurementBasedNormalization()
-params[:iterations] = 10
-params[:arrayType] = gpu
-image = reconstruction(acqData, params)
+image = reconstruct("multiCoil", acqData; senseMaps = espirit(acqData), solver = "CGNR", iterations = 10,
+                    normalizeReg = "measurement", penalties = [L2(1e-3)], arrayType = gpu)
 nothing #hide
 
 # Only the reconstruction itself runs on the GPU. Reading the data and estimating the coil sensitivities with
-# [`espirit`](@ref) happen on the CPU, and `reconstruction` copies the image back to the CPU. It returns the same
+# [`espirit`](@ref) happen on the CPU, and `reconstruct` copies the image back to the CPU. It returns the same
 # six-dimensional `Tomogram` as without GPU, so the code after the reconstruction stays the same. Because the GPU
 # computes in a different order, its result differs from the CPU result by rounding errors. With non-Cartesian data,
 # the difference is larger, because the NFFT evaluates its window function differently on the CPU and the GPU, but it
@@ -85,9 +77,9 @@ typeof(acqData)
 # - With several Julia threads, `"multiCoil"` and `"multiCoilMultiEcho"` give wrong results on the GPU
 #   ([#317](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/317)). Start Julia with one thread, which is
 #   the default, for these reconstructions.
-# - Noise decorrelation with `:noiseData` fails on the GPU with Julia 1.12 and 1.13. With Julia 1.10 and 1.11, it runs
+# - Noise decorrelation with `noiseData` fails on the GPU with Julia 1.12 and 1.13. With Julia 1.10 and 1.11, it runs
 #   with a wrong decorrelation matrix ([#319](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/319)).
 # - `"multiCoilMultiEchoSubspace"` fails on the GPU
 #   ([#320](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/320)).
-# - With AMD GPUs, encoding operators that are built on the CPU and passed with `:encodingOps` can crash Julia
+# - With AMD GPUs, encoding operators that are built on the CPU and passed with [`CustomEncodingParameters`](@ref) can crash Julia
 #   ([#393](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/393)).

@@ -23,7 +23,9 @@ of the two, and the reconstructions with [`EncodingParameters`](@ref) need `sens
     S <: AbstractArray{Complex{T}},
     N <: AbstractArray{Complex{T}}
   } <: AbstractCoilParameters
+  "Sensitivity of each coil in each voxel, an array with the dimensions x, y, z and coil, such as the result of `espirit`."
   senseMaps::S
+  "Noise of the coils as a matrix of samples and coils, to remove the correlation of their noise."
   noiseData::N
 end
 CoilParameters(; senseMaps = nothing, noiseData = nothing) = CoilParameters(senseMaps, noiseData)

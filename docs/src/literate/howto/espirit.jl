@@ -26,7 +26,7 @@ size(sensitivities)
 
 # The second argument is the size of the ESPIRiT kernel and the third one the size of the calibration region, here
 # 30 × 30 samples. For 2D data, they default to `(6, 6)` and `24`. The result has the dimensions x, y, z and coils,
-# where z counts the slices of 2D data. This is the layout that `params[:senseMaps]` expects. The maps are complex
+# where z counts the slices of 2D data. This is the layout that `senseMaps` expects. The maps are complex
 # and normalized: in each voxel that is not masked (see below), the squared magnitudes of all coils add up to one.
 # The following figure shows the magnitude of the first four maps:
 
@@ -89,7 +89,7 @@ size(sensitivities)
 # If the calibration data is not part of an `AcquisitionData` object, pass it as an array with the dimensions kx, ky
 # and coils, or kx, ky, kz and coils, followed by the size of the maps and the kernel size. The array does not have
 # to be square. The result has the dimensions x, y and coils, or x, y, z and coils, and a last dimension with one
-# entry. For `params[:senseMaps]`, remove this dimension from 3D maps with `dropdims(maps, dims = 5)`, and exchange
+# entry. For `senseMaps`, remove this dimension from 3D maps with `dropdims(maps, dims = 5)`, and exchange
 # the last two dimensions of 2D maps:
 
 calibData = kspace[146:175, 146:175, 1, :, 1, 1]

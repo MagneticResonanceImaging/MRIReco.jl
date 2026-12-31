@@ -9,7 +9,7 @@ for T in (:TestAlgorithm, :TestSerialAlgorithm)
     finalize_called::Ref{Bool} = Ref(false)
     captured_reconSize::Ref{Any} = Ref{Any}(nothing)
     lock::ReentrantLock = ReentrantLock()
-    solverParams::LeastSquaresSolverParameter = LeastSquaresSolverParameter(solver = CGNR, iterations = 3,
+    solverParams::LeastSquaresSolverParameter = LeastSquaresSolverParameter(solver = CGNRSpec(iterations = 3),
       regParams = RegularizationParameters(penalties = [L2(1e-3)]))
   end
 end

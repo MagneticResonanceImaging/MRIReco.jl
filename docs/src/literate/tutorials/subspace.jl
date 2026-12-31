@@ -1,8 +1,8 @@
 # # [Multi-Coil Multi-Echo and Subspace Reconstruction](@id subspace-reconstruction)
 #
-# With several coils, the reconstruction type `"multiCoilMultiEcho"` reconstructs one image per echo from the data of
+# With several coils, the reconstruction `"multiCoilMultiEcho"` reconstructs one image per echo from the data of
 # all coils. A subspace reconstruction goes one step further. A few basis curves describe the decay curves of all
-# tissues, so the reconstruction type `"multiCoilMultiEchoSubspace"` does not estimate an image for every echo, but one
+# tissues, so the reconstruction `"multiCoilMultiEchoSubspace"` does not estimate an image for every echo, but one
 # coefficient map for every basis curve. This tutorial reconstructs measured, highly undersampled data of a mouse brain
 # with both types and computes $T_2$ maps from the results.
 #
@@ -75,11 +75,8 @@ showimages(samplingMask.([1, 2, 1:50]),
 # The direct reconstruction of the undersampled data is blurred. With increasing echo time, the signal decays, and the
 # metastases with their long $T_2$ stand out. Each image has its own gray scale:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (96, 128)
 rootSumOfSquares(images) = sqrt.(sum(abs2, images, dims = 5))[:, :, 1, :, 1, 1]
-directImages = rootSumOfSquares(reconstruction(acqData, params))
+directImages = rootSumOfSquares(reconstruct("direct", acqData))
 shownEchoes = [2, 10, 30]
 showimages([directImages[:, :, e] for e in shownEchoes],
            ["Echo $e, $(echoTimes[e]) ms" for e in shownEchoes])
@@ -103,7 +100,7 @@ nothing #hide
 
 # ## Multi-Coil Multi-Echo Reconstruction
 #
-# The reconstruction type `"multiCoilMultiEcho"` combines the SENSE model of
+# The reconstruction `"multiCoilMultiEcho"` combines the SENSE model of
 # [Multi-Coil Reconstruction](@ref multicoil-reconstruction) with one image $\mathbf{x}_e$ per echo $e$:
 # ```math
 # \underset{\mathbf{x}_1, \ldots, \mathbf{x}_{N_e}}{\operatorname{argmin}} \;
@@ -112,19 +109,13 @@ nothing #hide
 # ```
 # where $\mathbf{S}_c$ multiplies with the sensitivity of coil $c$, and $\mathbf{F}_e$ and $\mathbf{b}_{e,c}$ are the
 # Fourier transform and the measured samples, scaled as in Multi-Echo Reconstruction. We pass the sensitivities as
-# `params[:senseMaps]` and start with CGNR and a small $\ell_2$ regularization. As in
-# [Iterative Reconstruction](@ref iterative-reconstruction), `MeasurementBasedNormalization` scales the weight λ of the
+# `senseMaps` and start with CGNR and a small $\ell_2$ regularization. As in
+# [Iterative Reconstruction](@ref iterative-reconstruction), `normalizeReg = "measurement"` scales the weight λ of the
 # regularization with the magnitude of the data. The coil dimension of the result has size 1:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "multiCoilMultiEcho"
-params[:reconSize] = (96, 128)
-params[:senseMaps] = sensitivities
-params[:solver] = CGNR
-params[:penalties] = [L2(1e-3)]
-params[:normalizeReg] = MeasurementBasedNormalization()
-params[:iterations] = 10
-result = reconstruction(acqData, params)
+settings = (senseMaps = sensitivities, solver = "CGNR", iterations = 10, normalizeReg = "measurement",
+            penalties = [L2(1e-3)])
+result = reconstruct("multiCoilMultiEcho", acqData; settings...)
 size(result)
 
 # From now on, we look at the echo time of 70 ms, where the metastases stand out, in a common gray scale. The result is
@@ -164,17 +155,15 @@ fig
 
 # ## Subspace Reconstruction
 #
-# The reconstruction type `"multiCoilMultiEchoSubspace"` writes each echo image as a sum over the basis curves,
+# The reconstruction `"multiCoilMultiEchoSubspace"` writes each echo image as a sum over the basis curves,
 # ```math
 # \mathbf{x}_e = \sum_{k} \phi_{e,k} \, \boldsymbol{\alpha}_k,
 # ```
 # where $\phi_{e,k}$ is the value of curve $k$ at echo $e$ and $\boldsymbol{\alpha}_k$ is its coefficient map. It solves
 # the problem above for the coefficient maps, with the regularization $\mathrm{R}$ applied to these maps instead of the
-# echo images. It takes the basis as `params[:basis]` and returns the coefficient maps in the dimension of the echoes:
+# echo images. It takes the basis as `basis` and returns the coefficient maps in the dimension of the echoes:
 
-params[:reco] = "multiCoilMultiEchoSubspace"
-params[:basis] = basis
-coefficients = reconstruction(acqData, params)
+coefficients = reconstruct("multiCoilMultiEchoSubspace", acqData; basis, settings...)
 size(coefficients)
 
 # Each map has its own gray scale. The first maps show different mixes of the tissues, and the first two hold most of
@@ -195,19 +184,16 @@ showecho([withoutBasis, withBasis], ["Without basis", "With basis"])
 #
 # The coefficient maps are spatially correlated. Tamir et al. exploit this with a locally low-rank (LLR) regularization.
 # As in [Multi-Echo Reconstruction](@ref multiecho-reconstruction), we use it with POGM and small steps. With POGM,
-# `MeasurementBasedNormalization` uses the back-projected data. We apply the regularization to the coefficient maps and,
+# `normalizeReg = "measurement"` uses the back-projected data. We apply the regularization to the coefficient maps and,
 # for comparison, to the echo images of `"multiCoilMultiEcho"`. We chose λ empirically for each of them:
 
-params[:solver] = POGM
-params[:rho] = 0.05
-params[:penalties] = [LLR(1.0; block = (x = 8, y = 8))]
-params[:iterations] = 100
-regularizedWithBasis = echoStack(applySubspace(reconstruction(acqData, params), basis))
+settings = (senseMaps = sensitivities, solver = "POGM", rho = 0.05, iterations = 100, normalizeReg = "measurement")
+coefficients = reconstruct("multiCoilMultiEchoSubspace", acqData; basis, settings...,
+                           penalties = [LLR(1.0; block = (x = 8, y = 8))])
+regularizedWithBasis = echoStack(applySubspace(coefficients, basis))
 
-params[:reco] = "multiCoilMultiEcho"
-delete!(params, :basis)
-params[:penalties] = [LLR(2.0; block = (x = 8, y = 8))]
-regularizedWithoutBasis = echoStack(reconstruction(acqData, params))
+images = reconstruct("multiCoilMultiEcho", acqData; settings..., penalties = [LLR(2.0; block = (x = 8, y = 8))])
+regularizedWithoutBasis = echoStack(images)
 showecho([regularizedWithoutBasis, regularizedWithBasis],
          ["LLR, without basis", "LLR, with basis"])
 
@@ -253,5 +239,5 @@ fig
 # - The documentation of [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl) describes
 #   the regularization terms and constraints, and that of
 #   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
-# - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
-#   reference describes [`reconstruction`](@ref) and [`applySubspace`](@ref).
+# - [Reconstructions](@ref reconstructions) describes the reconstructions and their settings, and the API reference
+#   describes [`reconstruct`](@ref) and [`applySubspace`](@ref).

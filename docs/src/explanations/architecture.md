@@ -8,7 +8,7 @@ Julia's package manager installs the dependencies of a package automatically, wh
 
 - [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl), which states a reconstruction as an inverse problem with its regularization terms, such as ℓ1, ℓ2 and total variation, and solves it,
 - [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/), which provides the iterative solvers that TomographicProblems.jl uses, such as CGNR, FISTA and ADMM,
-- [AbstractImageReconstruction.jl](https://juliaimagerecon.github.io/AbstractImageReconstruction.jl/dev/), which provides the interface for reconstruction algorithms, their parameters and the reconstruction plans from which MRIReco.jl builds its reconstructions, see [Configure a Reconstruction with Plans](@ref configure-plans),
+- [AbstractImageReconstruction.jl](https://juliaimagerecon.github.io/AbstractImageReconstruction.jl/dev/), which provides the interface for reconstruction algorithms, their parameters and the reconstruction plans from which MRIReco.jl builds its reconstructions, see [Configure a Reconstruction](@ref configure-plans),
 - [LinearOperatorCollection.jl](https://juliaimagerecon.github.io/LinearOperatorCollection.jl/stable/), which provides general linear operators, for example Fourier and wavelet operators,
 - [NFFT.jl](https://juliamath.github.io/NFFT.jl/stable/), which computes the non-uniform fast Fourier transform needed for non-Cartesian trajectories, and
 - [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl), which stores reconstructed images together with their dimensions and their grid in physical space.
@@ -28,7 +28,7 @@ The repository contains seven packages, which are registered separately. In the 
 - [MRISampling](../API/MRISampling.md) generates undersampling patterns and applies them to acquisition data.
 - [MRICoilSensitivities](../API/MRICoilSensitivities.md) estimates coil sensitivities, for example with ESPIRiT, and compresses the data of many coils into fewer virtual coils.
 - [MRISimulation](../API/MRISimulation.md) simulates k-space data of an image, taking into account coil sensitivities, off-resonance and relaxation. It uses the Fourier encoding operators of MRIOperators.
-- [MRIReco](../API/MRIReco.md) provides the [`reconstruction`](@ref) function, which states the reconstruction with the encoding operators of MRIOperators as a problem of TomographicProblems.jl, with its regularization terms, and solves it with the solvers of RegularizedLeastSquares.jl.
+- [MRIReco](../API/MRIReco.md) provides the [`reconstruct`](@ref) function, which states the reconstruction with the encoding operators of MRIOperators as a problem of TomographicProblems.jl, with its regularization terms, and solves it with the solvers of RegularizedLeastSquares.jl.
 
 ## What `using MRIReco` Loads
 

@@ -88,6 +88,7 @@ wp = CustomWeightingParameters(; weights=weights)
 ```
 """
 @parameter struct CustomWeightingParameters{W} <: AbstractMRIRecoWeightingParameters
+  "One vector per contrast with one weight per sample, in the form of `samplingDensity`."
   weights::W
 end
 

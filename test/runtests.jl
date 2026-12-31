@@ -2,6 +2,7 @@ using MRIReco, MRISampling, MRISimulation, MRIReco.FFTW
 using MRIReco.RegularizedLeastSquares
 using Test
 using LinearAlgebra
+using Adapt
 using Random
 using ImageUtils
 using Scratch

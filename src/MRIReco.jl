@@ -1,3 +1,11 @@
+"""
+Image reconstruction for magnetic resonance imaging (MRI).
+
+- [`reconstruct`](@ref) computes an image from an `AcquisitionData`, with a reconstruction chosen by its name:
+  `reconstruct("multiCoil", acqData; senseMaps, penalties = [TV(0.01)])`
+- [`MRIRecoForms`](@ref) lists the reconstructions, and [`MRIReco.help`](@ref) describes their settings:
+  `MRIReco.help("multiCoil")`
+"""
 module MRIReco
 
 using Reexport
@@ -12,9 +20,9 @@ using Reexport
 @reexport using Tomograms
 @reexport using OhMyThreads
 using RelocatableFolders
+using Compat: @compat
+using TomographicProblems: AbstractLinearSolverSpec, AbstractPenalty, AbstractConstraint, PenaltyTerm, ConstraintTerm
 
-
-using ProgressMeter
 using AxisArrays
 using LinearAlgebra
 using Random
@@ -24,7 +32,7 @@ using Adapt
 
 include("Tools/Tools.jl")
 include("Algorithms/Algorithms.jl")
-include("Reconstruction/Reconstruction.jl")
+include("deprecated.jl")
 
 function __init__()
   addplans!(MRI(), DEFAULT_PLANS_PATH)

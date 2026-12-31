@@ -5,7 +5,6 @@ end
 
 include("Parameters/testParameters.jl")
 include("testIterativeAlgorithms.jl")
-include("testDictInterface.jl")
+include("testByName.jl")
 include("testRegressions.jl")
 include("testPlans.jl")
-#include("testPlanReconstructions.jl")

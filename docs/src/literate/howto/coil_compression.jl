@@ -42,11 +42,8 @@ datadir = ensure_artifact_installed("MRIRecoDocsData", artifacts; io = devnull)
 filename = joinpath(datadir, "knee_3dFSE_slice170.h5")
 acqData = AcquisitionData(ISMRMRDFile(filename))
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (320, 320)
 rootSumOfSquares(images) = sqrt.(sum(abs2, images, dims = 5))[:, :, 1, 1, 1, 1]
-coilImages = reconstruction(acqData, params)
+coilImages = reconstruct("direct", acqData)
 referenceImage = rootSumOfSquares(coilImages)
 deviation(image) = round(nrmsd(referenceImage, image), sigdigits = 2)
 nothing #hide
@@ -107,7 +104,7 @@ size(acqDataSCC.kdata[1, 1, 1]), size(ccMatSCC[1])
 # The images of the virtual coils show how the signal is concentrated: the first virtual coil looks like a coil
 # combined image, the following ones carry less and less signal.
 
-coilImagesSCC = reconstruction(acqDataSCC, params)
+coilImagesSCC = reconstruct("direct", acqDataSCC)
 showimages([abs.(coilImagesSCC[:, :, 1, 1, c, 1]) for c in 1:numVC],
            ["Virtual coil $c" for c in 1:numVC])
 
@@ -144,17 +141,17 @@ size(ccMatGCC)
 
 # For the same number of virtual coils, geometric coil compression keeps slightly more of the signal:
 
-imageGCC = rootSumOfSquares(reconstruction(acqDataGCC, params))
+imageGCC = rootSumOfSquares(reconstruct("direct", acqDataGCC))
 showimages([referenceImage, imageSCC, imageGCC],
            ["8 coils", "SCC, NRMSD $(deviation(imageSCC))", "GCC, NRMSD $(deviation(imageGCC))"])
 
 # The difference between the methods depends on the number of virtual coils:
 
 numVCs = 1:7
-deviationsSCC = [nrmsd(referenceImage, rootSumOfSquares(reconstruction(
-                    first(softwareCoilCompression(acqData, n)), params))) for n in numVCs]
-deviationsGCC = [nrmsd(referenceImage, rootSumOfSquares(reconstruction(
-                    first(geometricCoilCompression(acqData, n)), params))) for n in numVCs]
+deviationsSCC = [nrmsd(referenceImage, rootSumOfSquares(reconstruct(
+                    "direct", first(softwareCoilCompression(acqData, n))))) for n in numVCs]
+deviationsGCC = [nrmsd(referenceImage, rootSumOfSquares(reconstruct(
+                    "direct", first(geometricCoilCompression(acqData, n))))) for n in numVCs]
 
 fig = Figure(size = (450, 320))
 ax = Axis(fig[1, 1], xlabel = "Number of virtual coils", xticks = numVCs, ylabel = "NRMSD", yscale = log10)
@@ -172,15 +169,12 @@ fig
 acqDataSub = sample_kspace(acqData, 4.0, "poisson", calsize = 30, seed = 1234)
 sensitivities = espirit(acqDataSub, (6, 6), 30, eigThresh_2 = 0)
 
-paramsSENSE = Dict{Symbol, Any}()
-paramsSENSE[:reco] = "multiCoil"
-paramsSENSE[:reconSize] = (320, 320)
-paramsSENSE[:solver] = CGNR
-paramsSENSE[:penalties] = [L2(1e-3)]
-paramsSENSE[:normalizeReg] = MeasurementBasedNormalization()
-paramsSENSE[:iterations] = 10
-paramsSENSE[:senseMaps] = sensitivities
-imageSENSE = abs.(reconstruction(acqDataSub, paramsSENSE)[:, :, 1, 1, 1, 1])
+function reconstructSENSE(acqData, senseMaps)
+    image = reconstruct("multiCoil", acqData; senseMaps, solver = "CGNR", iterations = 10,
+                        normalizeReg = "measurement", penalties = [L2(1e-3)])
+    return abs.(image[:, :, 1, 1, 1, 1])
+end
+imageSENSE = reconstructSENSE(acqDataSub, sensitivities)
 nothing #hide
 
 # We compress the undersampled data with [`softwareCoilCompression`](@ref). It only uses the measured samples, so it
@@ -195,8 +189,7 @@ nothing #hide
 # physical ones.
 
 sensitivitiesCC = espirit(acqDataSubCC, (6, 6), 30, eigThresh_2 = 0)
-paramsSENSE[:senseMaps] = sensitivitiesCC
-imageSENSE_CC = abs.(reconstruction(acqDataSubCC, paramsSENSE)[:, :, 1, 1, 1, 1])
+imageSENSE_CC = reconstructSENSE(acqDataSubCC, sensitivitiesCC)
 nothing #hide
 
 # **Compress existing sensitivities.** The data of coil $c$ are the Fourier transform of $S_c\,x$. A virtual coil
@@ -209,8 +202,7 @@ nothing #hide
 # vector of matrices returned by `softwareCoilCompression`, one per slice:
 
 sensitivitiesCC2 = applyCoilCompressionSensitivityMaps(sensitivities, ccMatSub)
-paramsSENSE[:senseMaps] = sensitivitiesCC2
-imageSENSE_CC2 = abs.(reconstruction(acqDataSubCC, paramsSENSE)[:, :, 1, 1, 1, 1])
+imageSENSE_CC2 = reconstructSENSE(acqDataSubCC, sensitivitiesCC2)
 
 showimages([imageSENSE, imageSENSE_CC, imageSENSE_CC2],
            ["8 coils, NRMSD $(deviation(imageSENSE))",
@@ -227,8 +219,8 @@ showimages([imageSENSE, imageSENSE_CC, imageSENSE_CC2],
 # in image space:
 
 acqDataSubGCC, ccMatSubGCC = geometricCoilCompression(acqDataSub, numVC, dim = 1)
-paramsSENSE[:senseMaps] = applyCoilCompressionSensitivityMaps(sensitivities, ccMatSubGCC, dim = 1)
-imageSENSE_GCC = abs.(reconstruction(acqDataSubGCC, paramsSENSE)[:, :, 1, 1, 1, 1])
+sensitivitiesGCC = applyCoilCompressionSensitivityMaps(sensitivities, ccMatSubGCC, dim = 1)
+imageSENSE_GCC = reconstructSENSE(acqDataSubGCC, sensitivitiesGCC)
 showimages([imageSENSE, imageSENSE_CC2, imageSENSE_GCC],
            ["8 coils, NRMSD $(deviation(imageSENSE))",
             "$numVC VC (SCC), NRMSD $(deviation(imageSENSE_CC2))",

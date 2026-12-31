@@ -35,14 +35,12 @@ encodingSize(acqData), numChannels(acqData)
 
 # ## Reconstructing the Coil Images
 #
-# The reconstruction parameters are passed in a dictionary. `params[:reco] = "direct"` selects a direct
-# reconstruction, which for Cartesian data is an inverse fast Fourier transform. For non-Cartesian data, it applies
-# density compensation and the adjoint of a nonuniform fast Fourier transform instead, as in [Getting Started](@ref).
+# [`reconstruct`](@ref) takes the name of a reconstruction. `"direct"` selects a direct reconstruction, which for
+# Cartesian data is an inverse fast Fourier transform. For non-Cartesian data, it applies density compensation and the
+# adjoint of a nonuniform fast Fourier transform instead, as in [Getting Started](@ref). The settings of the
+# reconstruction are keywords, here the size of the image, which by default is the encoding size of the data:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (320, 320)
-coilImages = reconstruction(acqData, params)
+coilImages = reconstruct("direct", acqData; reconSize = (320, 320))
 size(coilImages)
 
 # ## The Image as a Tomogram
@@ -115,6 +113,6 @@ showimages([combinedImage[:, :, 1, 1, 1, 1]], ["Root sum of squares"])
 # - [Select and Prepare Profiles](@ref prepare-profiles) shows how to remove noise and calibration readouts from raw
 #   data before the conversion, and [Create AcquisitionData from Arrays](@ref acqdata-from-arrays) how to reconstruct
 #   data that MRIFiles cannot read.
-# - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
-#   reference describes [`reconstruction`](@ref) and the functions for reading files in
+# - [Reconstructions](@ref reconstructions) describes the reconstructions and their settings, and the API reference
+#   describes [`reconstruct`](@ref) and the functions for reading files in
 #   [MRIFiles](../../API/MRIFiles.md).

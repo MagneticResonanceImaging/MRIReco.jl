@@ -55,10 +55,7 @@ acqBinned = AcquisitionData(rawData)
 #
 # The reconstruction returns one image per contrast, in the fourth dimension:
 
-recoParams = Dict{Symbol, Any}()
-recoParams[:reco] = "direct"
-recoParams[:reconSize] = (N, N)
-images = reconstruction(acqBinned, recoParams)
+images = reconstruct("direct", acqBinned; reconSize = (N, N))
 size(images)
 
 # The figure shows both bins in the same gray scale, cut at a quarter of the maximum to make the streaks visible. The
