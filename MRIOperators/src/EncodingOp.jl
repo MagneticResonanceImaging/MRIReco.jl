@@ -87,8 +87,8 @@ function encodingOp_multiEcho_parallel(acqData::AcquisitionData{T,D}, shape::NTu
   smaps = ( D==2 ? senseMaps[:,:,slice,:] : senseMaps )
 
   numChan = numChannels(acqData)
-  # fourier operators
-  ft = encodingOps_simple(acqData, shape; kargs...)
+  # fourier operators, with the correction map of the slice
+  ft = encodingOps_simple(acqData, shape; slice, kargs...)
   SOp = SensitivityOp(reshape(smaps,:,numChan),numContrasts(acqData))
   ops2 = [copyOpsFn(ft[n]) for j=1:numChan,n=eachindex(ft)]
   return DiagOp(ops2...) ∘ SOp

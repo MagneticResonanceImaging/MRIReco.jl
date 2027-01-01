@@ -21,68 +21,76 @@ function testWeightingParameters(arrayType=Array, T=Float64)
 
 
 
-    # simulation
+    # data in the precision T
     N = 32
-    x = shepp_logan(N)
-    params = Dict{Symbol, Any}()
-    params[:simulation] = "fast"
-    params[:trajName] = "Cartesian"
-    params[:numProfiles] = floor(Int64, N)
-    params[:numSamplingPerProfile] = N
-    acqData = simulation(x, params)
-    
-    ctx = MRIRecoContext(acqData, arrayType)
-    algoT = AbstractIterativeMRIRecoAlgorithm
+    x = Complex{T}.(shepp_logan(N))
+    tr = trajectory(T, "Cartesian", N, N)
+    kdata = fourierEncodingOp((N, N), tr, "fast") * vec(x)
+    acqData = AcquisitionData([tr], reshape([reshape(kdata, :, 1)], 1, 1, 1); encodingSize = (N, N))
+    @test acqData isa AcquisitionData{T}
 
-    with(MRIRECO_CONTEXT => ctx) do
-      shape = ctx_reconSize()
+    shape = encodingSize(acqData)
 
-      @testset "DensityWeightingParameters" begin
-        dwp = DensityWeightingParameters()
-        weights = dwp(algoT)
-        
-        @test weights isa Vector
-        @test length(weights) > 0
-        @test all(w -> eltype(w) == eltype(ctx_storageType()), weights)
+    @testset "DensityWeightingParameters" begin
+      dwp = DensityWeightingParameters()
+      weights = dwp(acqData, shape)
+      
+      @test weights isa Vector
+      @test length(weights) == MRIBase.numContrasts(acqData)
+      @test all(w -> eltype(w) == Complex{T} && length(w) == length(kdata), weights)
+    end
+
+    @testset "UniformWeightingParameters" begin
+      uwp = UniformWeightingParameters()
+      weights = uwp(acqData, shape)
+      
+      @test weights isa Vector
+      @test length(weights) == MRIBase.numContrasts(acqData)
+      @test all(w -> eltype(w) == Complex{T} && length(w) == length(kdata), weights)
+
+      # Check uniform weight value
+      expected_weight = T(1) / sqrt(prod(shape))
+      for weight_vec in weights
+        @test all(w -> abs(w - Complex{T}(expected_weight)) < T(1e-10), weight_vec)
       end
+    end
 
-      @testset "UniformWeightingParameters" begin
-        uwp = UniformWeightingParameters()
-        weights = uwp(algoT)
-        
-        @test weights isa Vector
-        @test length(weights) > 0
-        
-        # Check uniform weight value
-        expected_weight = T(1) / sqrt(prod(shape))
-        for weight_vec in weights
-          @test all(w -> abs(w - Complex{T}(expected_weight)) < T(1e-10), weight_vec)
-        end
-      end
+    @testset "CustomWeightingParameters" begin
+      custom_weights = Vector{Complex{T}}[randn(T, N * N)]
+      cwp = CustomWeightingParameters(; weights=custom_weights)
+      result = cwp(acqData, shape)
+      
+      @test result === custom_weights
+    end
 
-      @testset "CustomWeightingParameters" begin
-        custom_weights = Vector{Complex{T}}[randn(T, N * N)]
-        cwp = CustomWeightingParameters(; weights=custom_weights)
-        result = cwp(algoT)
-        
-        @test result === custom_weights
+    @testset "the weights act in the reconstruction" begin
+      # custom weights with the uniform values give the image of uniform weights, others give another image
+      function reco(weightingParams)
+        solverParams = LeastSquaresSolverParameter(solver = CGNRSpec(; iterations = 3), regParams = RegularizationParameters(
+                                                   penalties = [L2(T(1e-3))]))
+        algo = StandardReconstruction(; reconSize = shape, encodingParams = EncodingParameters(), weightingParams,
+                                      solverParams)
+        return reconstruct(algo, acqData)
       end
+      uniform = UniformWeightingParameters()
+      same = reco(CustomWeightingParameters(; weights = uniform(acqData, shape)))
+      @test same ≈ reco(uniform)
+      ramp = Vector{Complex{T}}[Complex{T}.(range(T(0.5), T(1.5); length = length(kdata)))]
+      @test !(reco(CustomWeightingParameters(; weights = ramp)) ≈ same)
+    end
 
-      @testset "CustomWeightingParameters validation" begin
-        # Get acqData to determine correct size
-        acqData = ctx_acqData()
-        numContr = MRIBase.numContrasts(acqData)
-        
-        # Test: wrong number of contrasts
-        wrong_contr_weights = Vector{Complex{T}}[fill(Complex{T}(1), 2) for _ in 1:(numContr + 1)]
-        cwp_wrong = CustomWeightingParameters(; weights=wrong_contr_weights)
-        @test_throws DimensionMismatch cwp_wrong(algoT)
-        
-        # Test: wrong number of samples per contrast
-        wrong_samples_weights = Vector{Complex{T}}[fill(Complex{T}(1), 100) for _ in 1:numContr]
-        cwp_wrong2 = CustomWeightingParameters(; weights=wrong_samples_weights)
-        @test_throws DimensionMismatch cwp_wrong2(algoT)
-      end
+    @testset "CustomWeightingParameters validation" begin
+      numContr = MRIBase.numContrasts(acqData)
+      
+      # Test: wrong number of contrasts
+      wrong_contr_weights = Vector{Complex{T}}[fill(Complex{T}(1), 2) for _ in 1:(numContr + 1)]
+      cwp_wrong = CustomWeightingParameters(; weights=wrong_contr_weights)
+      @test_throws DimensionMismatch cwp_wrong(acqData, shape)
+      
+      # Test: wrong number of samples per contrast
+      wrong_samples_weights = Vector{Complex{T}}[fill(Complex{T}(1), 100) for _ in 1:numContr]
+      cwp_wrong2 = CustomWeightingParameters(; weights=wrong_samples_weights)
+      @test_throws DimensionMismatch cwp_wrong2(acqData, shape)
     end
   end
 end

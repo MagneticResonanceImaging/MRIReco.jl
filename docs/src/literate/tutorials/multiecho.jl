@@ -50,12 +50,8 @@ numContrasts(acqData), numChannels(acqData)
 # below. We look at the echoes 1, 5 and 10 throughout this tutorial. In a common gray scale, the tissue with a short
 # $T_2$ fades first:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (96, 96)
-
 echoStack(images) = abs.(images[:, :, 1, :, 1, 1])
-referenceImages = echoStack(reconstruction(acqData, params))
+referenceImages = echoStack(reconstruct("direct", acqData))
 
 shownEchoes = [1, 5, 10]
 showechoes(images, label) = showimages([images[:, :, e] for e in shownEchoes],
@@ -84,37 +80,29 @@ showimages([samplingMask(acqDataSub, 1), samplingMask(acqDataSub, 2)],
 # We compare all results with the fully sampled images by [`nrmsd`](@ref). The direct reconstruction of the undersampled
 # data is blurred and shows vertical stripes, because profiles are missing along the horizontal direction:
 
-directImages = echoStack(reconstruction(acqDataSub, params))
+directImages = echoStack(reconstruct("direct", acqDataSub))
 
 deviation(images) = round(nrmsd(referenceImages, images), sigdigits = 2)
 showechoes(directImages, "Direct")
 
 # ## Reconstructing Each Echo on Its Own
 #
-# The reconstruction type `"standard"` handles the contrasts independently of each other. We use it with total variation
-# regularization, whose weight λ is the first argument of `TVRegularization`, and the solver POGM, an accelerated
-# proximal gradient method. For POGM, `:rho` is the step size. Values close to 1 would also work here, but the joint
+# The reconstruction `"standard"` handles the contrasts independently of each other. We use it with total variation
+# regularization, whose weight λ is the first argument of `TV`, and the solver POGM, an accelerated
+# proximal gradient method. For POGM, `rho` is the step size. Values close to 1 would also work here, but the joint
 # reconstruction below gives more stable results with small steps, so we set it to 0.05 and use more iterations.
 # As in [Iterative Reconstruction](@ref iterative-reconstruction), we also scale λ with
-# `MeasurementBasedNormalization`, which with POGM uses the back-projected data, here of each echo separately. The
+# `normalizeReg = "measurement"`, which with POGM uses the back-projected data, here of each echo separately. The
 # regularization reduces the stripes, but also smooths fine structures:
 
-totalVariation = TVRegularization(0.01, shape = (96, 96))
-
-params = Dict{Symbol, Any}()
-params[:reco] = "standard"
-params[:reconSize] = (96, 96)
-params[:solver] = POGM
-params[:rho] = 0.05
-params[:reg] = totalVariation
-params[:normalizeReg] = MeasurementBasedNormalization()
-params[:iterations] = 200
-separateImages = echoStack(reconstruction(acqDataSub, params))
+settings = (solver = "POGM", rho = 0.05, iterations = 200, normalizeReg = "measurement")
+totalVariation = [TV(0.01; dims = (:x, :y))]
+separateImages = echoStack(reconstruct("standard", acqDataSub; settings..., penalties = totalVariation))
 showechoes(separateImages, "Separate")
 
 # ## Joint Reconstruction
 #
-# The reconstruction type `"multiEcho"` treats the images $\mathbf{x}_e$ of all echoes $e$ as one unknown and solves
+# The reconstruction `"multiEcho"` treats the images $\mathbf{x}_e$ of all echoes $e$ as one unknown and solves
 # ```math
 # \underset{\mathbf{x}_1, \ldots, \mathbf{x}_{N_e}}{\operatorname{argmin}} \;
 # \frac{1}{2}\sum_{e} \lVert \mathbf{F}_e\mathbf{x}_e - \mathbf{b}_e \rVert_2^2
@@ -130,12 +118,11 @@ showechoes(separateImages, "Separate")
 # artifacts that differ from echo to echo raise the smaller singular values. The regularization therefore penalizes the
 # sum of the singular values in every block, with a weight set by λ. We use blocks of $8 \times 8$ voxels, like the
 # final blocks of Zhang et al. As with their changing partition of the images, the random shift of the blocks in every
-# iteration, which `LLRRegularization` applies by default, avoids a block pattern in the result. It also lets the result
+# iteration, which `LLR` applies by default, avoids a block pattern in the result. It also lets the result
 # vary slightly from one reconstruction to the next, less so with small steps:
 
-params[:reco] = "multiEcho"
-params[:reg] = LLRRegularization(0.1, shape = (96, 96), blockSize = (8, 8))
-jointImages = echoStack(reconstruction(acqDataSub, params))
+lowRank = [LLR(0.1; block = (x = 8, y = 8))]
+jointImages = echoStack(reconstruct("multiEcho", acqDataSub; settings..., penalties = lowRank))
 showechoes(jointImages, "Joint")
 
 # The stripes are almost gone and fine structures stay sharp, and the deviation from the fully sampled images drops
@@ -143,6 +130,17 @@ showechoes(jointImages, "Joint")
 
 (direct = deviation(directImages), separate = deviation(separateImages),
  joint = deviation(jointImages))
+
+# ## Penalties Along the Echoes
+#
+# The unknown of `"multiEcho"` has the dimensions x, y and echo, and a penalty acts along the dimensions it names. The
+# block of `LLR` above names x and y, so each block contains all echoes. Total variation can also act along the
+# echoes: with `dims = (:x, :y, :echo)`, it penalizes the differences between neighboring voxels and between
+# consecutive echoes of a voxel:
+
+jointTV = echoStack(reconstruct("multiEcho", acqDataSub; settings...,
+                                penalties = [TV(0.01; dims = (:x, :y, :echo))]))
+showechoes(jointTV, "Joint TV")
 
 # ## The Role of the Sampling Masks
 #
@@ -153,15 +151,13 @@ showechoes(jointImages, "Joint")
 
 acqDataSameMask = sample_kspace(acqData, 3.0, "poisson", calsize = 8, seed = 1234,
                                 rand = false)
-jointSameMask = echoStack(reconstruction(acqDataSameMask, params))
+jointSameMask = echoStack(reconstruct("multiEcho", acqDataSameMask; settings..., penalties = lowRank))
 showechoes(jointSameMask, "Joint, same mask")
 
 # The separate reconstructions, in contrast, do not use differences between the masks: total variation reduces the
 # artifacts within each image. With one mask for all echoes, they deviate less than the joint reconstruction:
 
-params[:reco] = "standard"
-params[:reg] = totalVariation
-separateSameMask = echoStack(reconstruction(acqDataSameMask, params))
+separateSameMask = echoStack(reconstruct("standard", acqDataSameMask; settings..., penalties = totalVariation))
 (joint = deviation(jointSameMask), separate = deviation(separateSameMask))
 
 # A conventional multi-echo spin-echo sequence uses the same phase encoding for all echoes of a train, which corresponds
@@ -216,8 +212,9 @@ fig
 # - With several coils, `"multiEcho"` reconstructs the echo images of each coil separately.
 #   [Multi-Coil Multi-Echo and Subspace Reconstruction](@ref subspace-reconstruction) reconstructs one image per echo
 #   from all coils with `"multiCoilMultiEcho"` and exploits the same redundancy with a fixed temporal basis.
-# - The [RegularizedLeastSquares.jl documentation](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/)
-#   describes the available solvers and regularization terms.
-# - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
-#   reference describes [`reconstruction`](@ref) and
+# - The documentation of [TomographicProblems.jl](https://github.com/JuliaImageRecon/TomographicProblems.jl) describes
+#   the regularization terms and constraints, and that of
+#   [RegularizedLeastSquares.jl](https://juliaimagerecon.github.io/RegularizedLeastSquares.jl/stable/) the solvers.
+# - [Reconstructions](@ref reconstructions) describes the reconstructions and their settings, and the API reference
+#   describes [`reconstruct`](@ref) and
 #   [`sample_kspace`](@ref sample_kspace(::AcquisitionData, ::Any, ::AbstractString)).

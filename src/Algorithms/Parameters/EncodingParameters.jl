@@ -36,16 +36,14 @@ All fields are `nothing` by default, and the operator then uses its own default 
 `kernelSize` only for non-Cartesian data without a correction map.
 
 # Callable Interface
-    (ep::EncodingParameters)(algo, slice::Int)
-    (ep::EncodingParameters)(algo, slice::Int, senseMaps)
+    (ep::EncodingParameters)(algo, acqData, reconSize, slice::Int, S)
+    (ep::EncodingParameters)(algo, acqData, reconSize, slice::Int, S, senseMaps)
 
 # Returns
-- The encoding operators of the given slice: one per contrast for the reconstructions that treat the contrasts
-  separately, and otherwise one for all contrasts. The second form, used by the reconstructions with coil
-  sensitivities, includes the sensitivities.
-
-# Note
-- Gets the data, the reconstruction size and the storage type from the [`MRIRecoContext`](@ref) of the reconstruction
+- The encoding operators of the given slice of `acqData` for an image of size `reconSize`, built for the storage
+  type `S`: one per contrast for the reconstructions that treat the contrasts separately, and otherwise one for all
+  contrasts. The second form, used by the reconstructions with coil sensitivities, includes the sensitivities. Each
+  reconstruction type implements the method it uses, dispatching on `algo`.
 
 # Example
 ```julia
@@ -56,13 +54,19 @@ ep = EncodingParameters(; correctionMap = cmap, method = "leastsquare", K = 10)
 ```
 """
 @parameter struct EncodingParameters{C <: Union{AbstractArray{<:Complex}, Nothing}} <: AbstractMRIRecoEncodingParameters
+  "Complex map of the off-resonance and the relaxation of each voxel, for two-dimensional data."
   correctionMap::C = nothing
-  
+  "Approximation of the correction, `\"nfft\"` if not given."
   method::Union{String, Nothing} = nothing
+  "Faster iterations for non-Cartesian data, without a correction map."
   toeplitz::Union{Bool, Nothing} = nothing
+  "Size of the grid of the NFFT relative to the image, 1.25 if not given. Larger values are more accurate and slower."
   oversamplingFactor::Union{Float64, Nothing} = nothing
+  "Width of the interpolation of the NFFT in grid points, 3 if not given. Larger values are more accurate and slower."
   kernelSize::Union{Int, Nothing} = nothing
+  "Number of terms of the approximation, 20 if not given. More terms are more accurate and slower."
   K::Union{Int, Nothing} = nothing
+  "Tolerance with which `\"svd\"` chooses the number of terms, 1e-3 if not given."
   K_tol::Union{Float64, Nothing} = nothing
 end
 
@@ -76,15 +80,17 @@ Parameters with user-provided encoding operators.
 
 # Fields
 - `encodingOps::E` - Pre-computed encoding operators of `"standard"` and `"multiCoil"` as a matrix with one row per
-  contrast and one column per slice. For `"multiCoil"`, the operators include the coil sensitivities, like those of
-  [`encodingOps_parallel`](@ref), and the reconstruction still needs its [`CoilParameters`](@ref); with `noiseData`,
-  it decorrelates the data but not these operators.
+  contrast and one column per slice; of `"multiEcho"` and `"multiCoilMultiEcho"`, which encode all contrasts with
+  one operator, as a vector with one operator per slice. For `"multiCoil"` and `"multiCoilMultiEcho"`, the
+  operators include the coil sensitivities, like those of [`encodingOps_parallel`](@ref), and the reconstruction
+  still needs its [`CoilParameters`](@ref); with `noiseData`, it decorrelates the data but not these operators.
 
 # Callable Interface
-    (ep::CustomEncodingParameters)(algo, slice::Int, args...)
+    (ep::CustomEncodingParameters)(algo, acqData, reconSize, slice::Int, S, args...)
 
 # Returns
-- The encoding operators for the given slice, `encodingOps[:, slice]`
+- The encoding operators of the given slice: `encodingOps[:, slice]`, or for the reconstructions with one operator
+  for all contrasts, `encodingOps[slice]`
 
 # Example
 ```julia
@@ -92,6 +98,7 @@ ep = CustomEncodingParameters(; encodingOps=myEncodingOps)
 ```
 """
 @parameter struct CustomEncodingParameters{E} <: AbstractMRIRecoEncodingParameters
+  "The encoding operators."
   encodingOps::E
 end
 
@@ -109,18 +116,13 @@ function buildEncodingParams(ep::EncodingParameters, S)
   return kwargs
 end
 
-function (ep::EncodingParameters)(::Type{<:AbstractMRIRecoAlgorithm}, slice::Int)
-  acqData = ctx_acqData()
-  reconSize = ctx_reconSize()
-  S = ctx_storageType()
-  
-  encParams = buildEncodingParams(ep, S)
-  return encodingOps_simple(acqData, reconSize; slice=slice, encParams...)
+function (ep::EncodingParameters)(::Type{<:AbstractMRIRecoAlgorithm}, acqData::AcquisitionData, reconSize::NTuple,
+                                  slice::Int, S)
+  return encodingOps_simple(acqData, reconSize; slice, buildEncodingParams(ep, S)...)
 end
 
-function (ep::CustomEncodingParameters)(::Type{<:AbstractMRIRecoAlgorithm}, slice::Int, args...)
-  return ep.encodingOps[:, slice]
-end
+(ep::CustomEncodingParameters)(::Type{<:AbstractMRIRecoAlgorithm}, acqData, reconSize, slice::Int, S, args...) =
+  ep.encodingOps[:, slice]
 
 """
     SubspaceEncodingParameters{E, B} <: AbstractMRIRecoEncodingParameters
@@ -137,7 +139,7 @@ Encoding parameters with subspace projection for dimensionality reduction.
   of the data
 
 # Callable Interface
-    (ep::SubspaceEncodingParameters)(algo, slice::Int, args...)
+    (ep::SubspaceEncodingParameters)(algo, acqData, reconSize, slice::Int, S, args...)
 
 # Returns
 - Encoding operator of `inner` composed with a [`SubspaceOp`](@ref) of the basis
@@ -152,14 +154,14 @@ ep = SubspaceEncodingParameters(; inner=EncodingParameters(), basis=basisMatrix)
     B <: AbstractMatrix
 } <: AbstractMRIRecoEncodingParameters
   inner::E
+  "Temporal basis as a matrix with one row per contrast and one column per basis function."
   basis::B
 end
 
-function (ep::SubspaceEncodingParameters)(algoT::Type{<:AbstractMRIRecoAlgorithm}, slice::Int, args...)
-  acqData = ctx_acqData()
-  numContr = numContrasts(acqData)
-  
-  E = ep.inner(algoT, slice, args...)
-  subOp = SubspaceOp(ep.basis, acqData.encodingSize, numContr)
-  return ∘(E, subOp)
+function (ep::SubspaceEncodingParameters)(algo::Type{<:AbstractMRIRecoAlgorithm}, acqData::AcquisitionData,
+                                          reconSize::NTuple, slice::Int, S, args...)
+  E = ep.inner(algo, acqData, reconSize, slice, S, args...)
+  # the basis in the storage of the reconstruction, so that the operator runs on its device
+  basis = adapt(MRIOperators.stripParameters(S), ep.basis)
+  return ProdOp(E, SubspaceOp(basis, reconSize, numContrasts(acqData)))
 end

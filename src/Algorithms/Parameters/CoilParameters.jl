@@ -23,7 +23,9 @@ of the two, and the reconstructions with [`EncodingParameters`](@ref) need `sens
     S <: AbstractArray{Complex{T}},
     N <: AbstractArray{Complex{T}}
   } <: AbstractCoilParameters
+  "Sensitivity of each coil in each voxel, an array with the dimensions x, y, z and coil, such as the result of `espirit`."
   senseMaps::S
+  "Noise of the coils as a matrix of samples and coils, to remove the correlation of their noise."
   noiseData::N
 end
 CoilParameters(; senseMaps = nothing, noiseData = nothing) = CoilParameters(senseMaps, noiseData)
@@ -31,12 +33,16 @@ CoilParameters(senseMaps::AbstractArray{T}, noiseData::Nothing) where T = CoilPa
 CoilParameters(senseMaps::Nothing, noiseData::AbstractArray{T}) where T = CoilParameters(T[], noiseData)
 CoilParameters(::Nothing, ::Nothing) = throw(ArgumentError("Cannot construct CoilParameters with no senseMaps and no noiseData"))
 
-function (params::CoilParameters)(::Type{<:AbstractIterativeMRIRecoAlgorithm})
-  acqData = ctx_acqData()
-  arrayType = ctx_arrayType()
+"""
+    (params::CoilParameters)(acqData, arrayType; red3d = false) -> (L_inv, senseMaps)
 
+The noise decorrelation matrix (`nothing` without noise data) and the coil sensitivities, decorrelated with it, as
+arrays of `arrayType`. With `red3d`, three-dimensional data is reconstructed slice by slice, and the sensitivities,
+given in its x, y, z order, are permuted to the order of the slices.
+"""
+function (params::CoilParameters)(acqData::AcquisitionData, arrayType; red3d::Bool = false)
   senseMaps = arrayType(params.senseMaps)
-  if ctx_red3d() && !isempty(senseMaps)
+  if red3d && !isempty(senseMaps)
     senseMaps = permutedims(senseMaps, [2, 3, 1, 4])
   end
 

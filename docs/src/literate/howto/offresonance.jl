@@ -38,18 +38,11 @@ size(correctionMap), eltype(correctionMap)
 # The correction map is a complex array on the grid of the reconstruction, with the slices of 2D data in its third
 # dimension; for a single slice, a matrix works as well. Its element type has to match the data, so the map of
 # `Float32` data is a `ComplexF32` array; otherwise, the reconstruction fails with a `TypeError`. The iterative
-# reconstructions take the map from `params[:correctionMap]`:
+# reconstructions take the map as `correctionMap`:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "standard"
-params[:reconSize] = (N, N)
-params[:solver] = CGNR
-params[:reg] = L2Regularization(1e-3)
-params[:iterations] = 10
-uncorrected = reconstruction(acqData, params)
-
-params[:correctionMap] = correctionMap
-corrected = reconstruction(acqData, params)
+settings = (reconSize = (N, N), solver = "CGNR", iterations = 10, penalties = [L2(1e-3)])
+uncorrected = reconstruct("standard", acqData; settings...)
+corrected = reconstruct("standard", acqData; settings..., correctionMap)
 nothing #hide
 
 # The figure shows the field map and both reconstructions, with their normalized root mean squared deviation from the
@@ -82,29 +75,27 @@ fig
 #
 # ## Reconstruction Types
 #
-# All iterative reconstruction types take the map from `params[:correctionMap]`: `"standard"`, `"multiCoil"`,
+# All iterative reconstruction types take `correctionMap`: `"standard"`, `"multiCoil"`,
 # `"multiEcho"`, `"multiCoilMultiEcho"` and `"multiCoilMultiEchoSubspace"`. For 2D data with several slices,
 # `"multiCoilMultiEcho"` and `"multiCoilMultiEchoSubspace"` correct every slice with the map of the first slice
 # ([#362](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/362)).
 #
-# The direct reconstruction ignores `params[:correctionMap]` and takes the map from `params[:cmap]` instead
-# ([#296](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/296)), always with the approximation `"nfft"`
-# described below. It then computes a conjugate phase reconstruction, which in the example is less accurate than the
+# The direct reconstruction takes `correctionMap` as well, always with the approximation `"nfft"` described below. It then computes a conjugate phase reconstruction, which in the example is less accurate than the
 # iterative correction, with an NRMSD of 0.044.
 #
 # ## Choosing the Approximation
 #
 # The encoding operator approximates $\mathrm{e}^{-z t}$ by a sum of $K$ terms and computes up to $K$ NFFTs whenever
-# it is applied. The parameter `params[:method]` chooses how:
+# it is applied. The setting `method` chooses how:
 #
 # - `"nfft"`, the default, determines $K$ from the ranges of the map and of the readout times and ignores
-#   `params[:K]`. In the example, it uses 14 terms.
-# - `"leastsquare"` fits $K$ time segments, set by `params[:K]`, to the values of all voxels. It builds a matrix with
+#   `K`. In the example, it uses 14 terms.
+# - `"leastsquare"` fits $K$ time segments, set by `K`, to the values of all voxels. It builds a matrix with
 #   one entry per voxel and sample, which takes much memory and time for larger images.
 # - `"hist"` fits the time segments to a histogram of the map and is therefore much faster. It fails for maps with
 #   both a relaxation and an off-resonance part
 #   ([#360](https://github.com/MagneticResonanceImaging/MRIReco.jl/issues/360)).
-# - `"svd"` derives at most `params[:K]` functions of time from the off-resonance part, as many as `params[:K_tol]`
+# - `"svd"` derives at most `K` functions of time from the off-resonance part, as many as `K_tol`
 #   requires. It takes them from the first profile and fits them to every tenth sample of it, so its result is wrong
 #   without an error if the profiles have different sampling times or if a profile has fewer than about ten samples
 #   per function. It also fails for `Float32` data, such as data from files

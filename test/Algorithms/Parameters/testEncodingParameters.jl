@@ -45,44 +45,42 @@ function testEncodingParameters(arrayType=Array, T=Float64)
     params[:numSamplingPerProfile] = N
     acqData = simulation(x, params)
 
-    ctx = MRIRecoContext(acqData, arrayType)
     shape = encodingSize(acqData)
-    algoT = AbstractIterativeMRIRecoAlgorithm
+    algo = PlacerHolderAlgo(EmptyForTests())
+    S = MRIReco.storagetype(arrayType, T)
 
-    with(MRIRECO_CONTEXT => ctx) do
 
-      @testset "EncodingParameters - default" begin
-        ep = EncodingParameters()
-        encOps = ep(algoT, 1)
+    @testset "EncodingParameters - default" begin
+      ep = EncodingParameters()
+      encOps = ep(algo, acqData, shape, 1, S)
 
-        @test encOps isa Vector
-        @test length(encOps) > 0
-      end
+      @test encOps isa Vector
+      @test length(encOps) > 0
+    end
 
-      @testset "EncodingParameters - with method" begin
-        ep = EncodingParameters(; method="fast")
-        encOps = ep(algoT, 1)
+    @testset "EncodingParameters - with method" begin
+      ep = EncodingParameters(; method="fast")
+      encOps = ep(algo, acqData, shape, 1, S)
 
-        @test encOps isa Vector
-      end
+      @test encOps isa Vector
+    end
 
-      @testset "EncodingParameters - with correctionMap" begin
-        cmap = rand(Complex{T}, shape...)
-        ep = EncodingParameters(; correctionMap=cmap)
-        encOps = ep(algoT, 1)
+    @testset "EncodingParameters - with correctionMap" begin
+      cmap = rand(Complex{T}, shape...)
+      ep = EncodingParameters(; correctionMap=cmap)
+      encOps = ep(algo, acqData, shape, 1, S)
 
-        @test encOps isa Vector
-      end
+      @test encOps isa Vector
+    end
 
-      @testset "CustomEncodingParameters" begin
-        # Create mock encoding operators
-        n = prod(shape)
-        ops = [rand(Complex{T}, n, n) for _ in 1:MRIBase.numContrasts(acqData)]
-        cep = CustomEncodingParameters(; encodingOps=ops)
-        result = cep(algoT, 1)
+    @testset "CustomEncodingParameters" begin
+      # Create mock encoding operators
+      n = prod(shape)
+      ops = [rand(Complex{T}, n, n) for _ in 1:MRIBase.numContrasts(acqData)]
+      cep = CustomEncodingParameters(; encodingOps=ops)
+      result = cep(algo, acqData, shape, 1, S)
 
-        @test first(result) isa Matrix
-      end
+      @test first(result) isa Matrix
     end
   end
 end

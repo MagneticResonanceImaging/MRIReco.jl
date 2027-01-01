@@ -13,11 +13,8 @@ function testGriddingReco(N=32;arrayType = Array)
   acqData = simulation(x, params)
 
   #reco
-  params[:reco] = "direct"
-  params[:reconSize] = (N,N)
-  params[:arrayType] = arrayType
 
-  x_approx = reconstruction(acqData, params)
+  x_approx = reconstruct("direct", acqData; reconSize = (N,N), arrayType)
   @test (norm(vec(x)-vec(x_approx))/norm(vec(x))) < 1e-2
 end
 
@@ -36,11 +33,8 @@ function testConvertKspace(N=32;arrayType = Array)
     acqData = simulation(x, params)
 
     #reco
-    params[:reco] = "direct"
-    params[:reconSize] = (N,N)
-    params[:arrayType] = arrayType
 
-    x_approx = reconstruction(acqData, params)
+    x_approx = reconstruct("direct", acqData; reconSize = (N,N), arrayType)
     kspace = kDataCart(acqData)
     x_approx2 = ifftshift(ifft(ifftshift(kspace)))
     diff = abs.(x_approx2[:,:,1,1,1,1]) .- abs.(x)
@@ -57,11 +51,8 @@ function testConvertKspace(N=32;arrayType = Array)
     kspace_cs = kspace_cs .* mask
 
     acqCS = AcquisitionData(kspace_cs)
-    params[:reco] = "direct"
-    params[:reconSize] = (N,N)
-    params[:arrayType] = arrayType
 
-    x_cs = reconstruction(acqCS, params)
+    x_cs = reconstruct("direct", acqCS; reconSize = (N,N), arrayType)
     x_cs2 = ifftshift(ifft(ifftshift(kspace_cs)))
 
     @test (norm(vec(abs.(x_cs))-vec(abs.(x_cs2[:,:,1,1,1,1])))/norm(vec(abs.(x_cs2)))) < 1e-10
@@ -83,11 +74,8 @@ function testConvertKspace3D(N=32;arrayType = Array)
     acqData = simulation(x, params)
 
     #reco
-    params[:reco] = "direct"
-    params[:reconSize] = (N,N,N)
-    params[:arrayType] = arrayType
 
-    x_approx = reconstruction(acqData, params)
+    x_approx = reconstruct("direct", acqData; reconSize = (N,N,N), arrayType)
     kspace = kDataCart(acqData)
     x_approx2 = ifftshift(ifft(ifftshift(kspace)))
     diff = abs.(x_approx2[:,:,:,1,1,1]) .- abs.(x)
@@ -105,10 +93,8 @@ function testConvertKspace3D(N=32;arrayType = Array)
     kspace_cs = kspace_cs .* mask
 
     acqCS = AcquisitionData(kspace_cs)
-    params[:reco] = "direct"
-    params[:reconSize] = (N,N,N)
 
-    x_cs = reconstruction(acqCS, params)
+    x_cs = reconstruct("direct", acqCS; reconSize = (N,N,N), arrayType)
     x_cs2 = ifftshift(ifft(ifftshift(kspace_cs)))
 
     @test (norm(vec(abs.(x_cs))-vec(abs.(x_cs2[:,:,:,1,1,1])))/norm(vec(abs.(x_cs2)))) < 1e-10
@@ -129,11 +115,8 @@ function testGriddingReco3d(N=32;arrayType = Array)
   acqData = simulation( real(x), params )
 
   # reco
-  params[:reco] = "direct"
-  params[:reconSize] = (N,N,8)
-  params[:arrayType] = arrayType
 
-  x_approx = vec(reconstruction(acqData, params))
+  x_approx = vec(reconstruct("direct", acqData; reconSize = (N,N,8), arrayType))
   @test (norm(vec(x)-vec(x_approx))/norm(vec(x))) < 1e-2
 end
 
@@ -155,16 +138,9 @@ function testCSReco(N=32,redFac=1.1;sampling="poisson",arrayType = Array)
   acqData = addNoise(acqData,25.0)
 
   # reco
-  params[:reco] = "standard"    # encoding model
-  params[:reconSize] = (N,N)
-  params[:sparseTrafo] = "Wavelet" #sparse trafo
-  params[:reg] = L1Regularization(1.e-3)       # regularization
-  params[:solver] = ADMM    # solver
-  params[:iterations] = 1000
-  params[:rho] = 1.0e-1
-  params[:arrayType] = arrayType
 
-  x_approx = reconstruction(acqData, params)
+  x_approx = reconstruct("standard", acqData; reconSize = (N,N), sparseTrafo = "Wavelet", penalties = [L1(0.0005)],
+                         solver = "ADMM", iterations = 1000, rho = 1.0e-1, arrayType)
   @test (norm(vec(x)-vec(x_approx))/norm(vec(x))) < 1e-1
 end
 
@@ -190,18 +166,10 @@ function testCSRecoMultCoil(N=32;type = ComplexF64,arrayType = Array)
   @test(typeof(acqData.kdata[1,1,1][1])==type)
 
   # reco
-  params[:reco] = "standard"    # encoding model
-  params[:reconSize] = (N,N)
-  params[:sparseTrafo] = "nothing" #sparse trafo
-  params[:reg] = TVRegularization(2.e-3, shape = (N,N))       # regularization
-  params[:solver] = ADMM    # solver
-  params[:iterations] = 100
-  params[:rho] = 1.0e-1
-  params[:absTol] = 1.e-5
-  params[:relTol] = 1.e-4
-  params[:arrayType] = arrayType
 
-  x_approx = reshape( reconstruction(acqData, params), 32,32,2)
+  x_approx = reshape( reconstruct("standard", acqData; reconSize = (N,N), penalties = [TV(0.001; dims = (:x, :y))],
+                                  solver = "ADMM", iterations = 100, rho = 1.0e-1, absTol = 1.e-5, relTol = 1.e-4,
+                                  arrayType), 32,32,2)
 
   @test(typeof(x_approx[1])==type)
 
@@ -235,19 +203,10 @@ function testCSSenseReco(N=32,redFac=1.1;arrayType = Array)
   acqData = sample_kspace(acqData, redFac, "poisson", calsize=5)
 
   # reco
-  params[:reco] = "multiCoil"
-  params[:reconSize] = (N,N)
-  params[:senseMaps] = reshape(sensMaps,N,N,1,2)
-  params[:sparseTrafo] = "Wavelet" # sparse trafo
-  params[:reg] = L1Regularization(1.e-3)       # regularization
-  params[:solver] = ADMM
-  params[:iterations] = 1000
-  params[:rho] = 1.0e-1
-  params[:absTol] = 1.e-5
-  params[:relTol] = 1.e-4
-  params[:arrayType] = arrayType
 
-  x_approx = vec(reconstruction(acqData, params))
+  x_approx = vec(reconstruct("multiCoil", acqData; senseMaps = reshape(sensMaps,N,N,1,2), reconSize = (N,N),
+                             sparseTrafo = "Wavelet", penalties = [L1(0.0005)], solver = "ADMM", iterations = 1000,
+                             rho = 1.0e-1, absTol = 1.e-5, relTol = 1.e-4, arrayType))
   @test (norm(vec(x)-x_approx)/norm(vec(x))) < 1e-1
 end
 
@@ -276,24 +235,15 @@ function testCSRecoMultiCoilCGNR(;N=32,redFac=1.1,type = ComplexF32,arrayType = 
   acqData = sample_kspace(acqData, redFac, "poisson", calsize=5)
 
   # reco
-  params[:reco] = "multiCoil"
-  params[:reconSize] = (N,N)
-  params[:senseMaps] = reshape(sensMaps,N,N,1,2)
-  params[:reg] = L2Regularization(1.e-3)       # regularization
-  params[:solver] = CGNR
-  params[:iterations] = 1
-  params[:rho] = 1.0e-1
-  params[:absTol] = 1.e-5
-  params[:relTol] = 1.e-4
-  params[:arrayType] = arrayType
 
-  x_approx = vec(reconstruction(acqData,params))
+  x_approx = vec(reconstruct("multiCoil", acqData; senseMaps = reshape(sensMaps,N,N,1,2), reconSize = (N,N),
+                             penalties = [L2(1.e-3)], solver = "CGNR", iterations = 1, relTol = 1.e-4, arrayType))
   # This test is expected to have a higher error since CGNR with CS will not work
   # We still keep this test since it revealed the issue #110
   @test (norm(vec(x)-x_approx)/norm(vec(x))) < 2e-1
 end
 
-# Encoding operators built on the CPU and passed with encodingOps are adapted to arrayType
+# Encoding operators of your own
 function testCSRecoEncodingOps(N=32; arrayType = Array)
   x = ComplexF32.(shepp_logan(N))
   sensMaps = zeros(ComplexF32, N*N, 2, 1)
@@ -307,12 +257,13 @@ function testCSRecoEncodingOps(N=32; arrayType = Array)
   Random.seed!(1234)
   acqData = sample_kspace(acqData, 1.1, "poisson", calsize=5)
 
-  params = Dict{Symbol, Any}(:reconSize => (N, N), :solver => CGNR, :reg => L2Regularization(1.f-3), :iterations => 5)
-  for params in (merge(params, Dict(:reco => "standard", :encodingOps => reshape(encodingOps_simple(acqData, (N, N)), :, 1))),
-                 merge(params, Dict(:reco => "multiCoil", :senseMaps => senseMaps,
-                                    :encodingOps => reshape(encodingOps_parallel(acqData, (N, N), senseMaps), :, 1))))
-    x_cpu = reconstruction(acqData, merge(params, Dict(:arrayType => Array)))
-    x_approx = reconstruction(acqData, merge(params, Dict(:arrayType => arrayType)))
+  settings = (; reconSize = (N, N), solver = "CGNR", penalties = [L2(1.f-3)], iterations = 5)
+  for (name, ops, coils) in (("standard", encodingOps_simple(acqData, (N, N)), (;)),
+                             ("multiCoil", encodingOps_parallel(acqData, (N, N), senseMaps), (; senseMaps)))
+    run(ops, arrayType) = reconstruct(name, acqData; settings..., coils..., arrayType,
+                                      encodingParams = CustomEncodingParameters(; encodingOps = reshape(ops, :, 1)))
+    x_cpu = run(ops, Array)
+    x_approx = run(map(op -> adapt(arrayType, op), ops), arrayType)
     @test Array(x_approx) ≈ Array(x_cpu) rtol = 2f-4
   end
 end
@@ -337,17 +288,9 @@ function testOffresonanceReco(N = 128; accelMethod="nfft",arrayType = Array)
   acqData = simulation(I, params)
 
   # reco parameters
-  params = Dict{Symbol, Any}()
-  params[:reco] = "standard"
-  params[:reg] = L2Regularization(0.0)
-  params[:iterations] = 3
-  params[:solver] = ADMM
-  params[:reconSize] = (N,N)
-  params[:correctionMap] = cmap
-  params[:method] = accelMethod
-  params[:arrayType] = arrayType
 
-  Ireco = reconstruction(acqData, params)
+  Ireco = reconstruct("standard", acqData; penalties = [L2(0.0)], iterations = 3, solver = "ADMM", reconSize = (N,N),
+                      correctionMap = cmap, method = accelMethod, arrayType)
 
   @test (norm(vec(I)-vec(Ireco))/norm(vec(I))) < 1e-1
 end
@@ -373,16 +316,9 @@ function testSENSEReco(N = 64, T = ComplexF64;arrayType = Array)
   acqData = simulation(I, params)
 
   # reco parameters
-  params = Dict{Symbol, Any}()
-  params[:reco] = "multiCoil" #"standard"
-  params[:reconSize] = (N,N)
-  params[:reg] = L2Regularization(0.0)
-  params[:iterations] = 50
-  params[:solver] = CGNR
-  params[:senseMaps] = coilsens
-  params[:arrayType] = arrayType
 
-  Ireco = reconstruction(acqData, params)
+  Ireco = reconstruct("multiCoil", acqData; reconSize = (N,N), penalties = [L2(0.0)], iterations = 50,
+                      solver = "CGNR", senseMaps = coilsens, arrayType)
 
   @test (norm(vec(I)-vec(Ireco))/norm(vec(I))) < 1e-1
 end
@@ -416,17 +352,12 @@ function testSENSEnoiseUnCorr(N = 64, T = ComplexF64;arrayType = Array)
   acqData.kdata[1,1,1] = acqData.kdata[1,1,1] .+ noise_data
 
   # reco parameters
-  params[:reco] = "multiCoil" #"standard"
-  params[:reconSize] = (N,N)
-  params[:reg] = L2Regularization(0.0)
-  params[:iterations] = 150
-  params[:solver] = CGNR
-  params[:arrayType] = arrayType
 
-  Ireco = reconstruction(acqData, params)
+  Ireco = reconstruct("multiCoil", acqData; senseMaps = coilsens, reconSize = (N,N), penalties = [L2(0.0)],
+                      iterations = 150, solver = "CGNR", arrayType)
 
-  params[:noiseData] = noise
-  IrecoUnCorr = reconstruction(acqData, params)
+  IrecoUnCorr = reconstruct("multiCoil", acqData; senseMaps = coilsens, reconSize = (N,N), penalties = [L2(0.0)],
+                            iterations = 150, solver = "CGNR", arrayType, noiseData = noise)
 
   @test (norm(vec(Img)-vec(Ireco))/norm(vec(Img)-vec(IrecoUnCorr))) > 1
 end
@@ -454,17 +385,9 @@ function testOffresonanceSENSEReco(N = 64;arrayType = Array)
   acqData = simulation(I, params)
 
   # reco parameters
-  params = Dict{Symbol, Any}()
-  params[:reco] = "multiCoil" #"standard"
-  params[:reconSize] = (N,N)
-  params[:reg] = L2Regularization(0.0)
-  params[:iterations] = 3
-  params[:solver] = ADMM
-  params[:senseMaps] = coilsens
-  params[:correctionMap] = cmap
-  params[:arrayType] = arrayType
 
-  Ireco = reconstruction(acqData, params)
+  Ireco = reconstruct("multiCoil", acqData; reconSize = (N,N), penalties = [L2(0.0)], iterations = 3,
+                      solver = "ADMM", senseMaps = coilsens, correctionMap = cmap, arrayType)
 
   @test (norm(vec(I)-vec(Ireco))/norm(vec(I))) < 1.6e-1
 end
@@ -490,27 +413,13 @@ function testSenseMultiEcho(N=32,T = ComplexF32;arrayType = Array)
 
   acqData = simulation( real(x), params )
 
-  params = Dict{Symbol, Any}()
-  params[:reconSize] = (N,N)
-  params[:reco] = "multiCoil"
-  params[:reg] = L2Regularization(1.e-3)
-  params[:iterations] = 1
-  params[:solver] = CGNR
-  params[:senseMaps] = reshape(coilsens,N,N,1,8)
-  params[:arrayType] = arrayType
-
-  x_approx = reshape(reconstruction(acqData,params),N,N,:)
+  x_approx = reshape(reconstruct("multiCoil", acqData; reconSize = (N,N), penalties = [L2(1.e-3)], iterations = 1,
+                                 solver = "CGNR", senseMaps = reshape(coilsens,N,N,1,8), arrayType),N,N,:)
 
   # Reco multiCoilMultiEcho
-  params = Dict{Symbol, Any}()
-  params[:reconSize] = (N,N)
-  params[:reco] = "multiCoilMultiEcho"
-  params[:reg] = L2Regularization(1.e-3)
-  params[:iterations] = 1
-  params[:solver] = CGNR
-  params[:senseMaps] = reshape(coilsens,N,N,1,8)
 
-  x_approx2= reshape(reconstruction(acqData,params),N,N,:)
+  x_approx2= reshape(reconstruct("multiCoilMultiEcho", acqData; reconSize = (N,N), penalties = [L2(1.e-3)],
+                                 iterations = 1, solver = "CGNR", senseMaps = reshape(coilsens,N,N,1,8)),N,N,:)
 
   relErrorEcho1 = norm(x_approx - x_approx2)/norm(x_approx)
   @test relErrorEcho1 < 1e-6
@@ -537,28 +446,13 @@ function testSenseMultiEchoMeasCoils(N=32;T = ComplexF32,arrayType = Array)
 
     acqData = simulation( real(x), params )
 
-    params = Dict{Symbol, Any}()
-    params[:reconSize] = (N,N)
-    params[:reco] = "multiCoil"
-    params[:reg] = L2Regularization(1.e-3)
-    params[:iterations] = 1
-    params[:solver] = CGNR
-    params[:senseMaps] = reshape(coilsens,N,N,1,8)
-    params[:arrayType] = arrayType
-
-    x_approx = reshape(reconstruction(acqData,params),N,N,:)
+    x_approx = reshape(reconstruct("multiCoil", acqData; reconSize = (N,N), penalties = [L2(1.e-3)], iterations = 1,
+                                   solver = "CGNR", senseMaps = reshape(coilsens,N,N,1,8), arrayType),N,N,:)
 
     # Reco multiCoilMultiEcho
-    params = Dict{Symbol, Any}()
-    params[:reconSize] = (N,N)
-    params[:reco] = "multiCoilMultiEcho"
-    params[:reg] = L2Regularization(1.e-3)
-    params[:iterations] = 1
-    params[:solver] = CGNR
-    params[:senseMaps] = reshape(coilsens,N,N,1,8)
-    params[:arrayType] = arrayType
 
-    x_approx2= reshape(reconstruction(acqData,params),N,N,:)
+    x_approx2= reshape(reconstruct("multiCoilMultiEcho", acqData; reconSize = (N,N), penalties = [L2(1.e-3)],
+                                   iterations = 1, solver = "CGNR", senseMaps = reshape(coilsens,N,N,1,8), arrayType),N,N,:)
 
     relErrorEcho1 = norm(x_approx - x_approx2)/norm(x_approx)
     @test relErrorEcho1 < 1e-6
@@ -582,10 +476,7 @@ function testRecoMultiEcho(N=32;arrayType = Array)
 
   acqData = simulation( real(x), params )
 
-  params[:reco] = "direct"
-  params[:reconSize] = (N,N)
-
-  x_approx = reshape(reconstruction(acqData,params),N,N,2)
+  x_approx = reshape(reconstruct("direct", acqData; reconSize = (N,N)),N,N,2)
 
   relErrorEcho1 = norm(exp(-20.0*2.e-2)*x - x_approx[:,:,1])/norm(exp(-20.0*2.e-2)*x)
   @test relErrorEcho1 < 1e-3
@@ -593,15 +484,9 @@ function testRecoMultiEcho(N=32;arrayType = Array)
   @test relErrorEcho2 < 1e-3
 
   # Reco multiEcho
-  params = Dict{Symbol, Any}()
-  params[:reconSize] = (N,N)
-  params[:reco] = "multiEcho"
-  params[:reg] = L2Regularization(1.e-3)
-  params[:iterations] = 1
-  params[:solver] = CGNR
-  params[:arrayType] = arrayType
 
-  x_approx2 = reshape(reconstruction(acqData,params),N,N,:)
+  x_approx2 = reshape(reconstruct("multiEcho", acqData; reconSize = (N,N), penalties = [L2(1.e-3)], iterations = 1,
+                                  solver = "CGNR", arrayType),N,N,:)
 
   relErrorEcho3 = norm(x_approx - x_approx2)/norm(x_approx)
   @test relErrorEcho3 < 1e-3
@@ -625,18 +510,9 @@ function testCSReco3d(N=128;arrayType = Array)
   acqData = sample_kspace(acqData,1.5,"poisson",calsize=15)
 
   # 3d reco
-  params[:reco] = "standard"    # encoding model
-  params[:reconSize] = (8,N,N)
-  params[:sparseTrafo] = "Wavelet" #"nothing" #sparse trafo
-  params[:reg] = L1Regularization(1.e-3) #"TV"       # regularization
-  params[:solver] = ADMM    # solver
-  params[:iterations] = 1000
-  params[:rho] = 1.0e-1
-  params[:absTol] = 1.e-4
-  params[:relTol] = 1.e-4
-  params[:arrayType] = arrayType
 
-  Ireco = reconstruction(acqData, params)
+  Ireco = reconstruct("standard", acqData; reconSize = (8,N,N), sparseTrafo = "Wavelet", penalties = [L1(0.0005)],
+                      solver = "ADMM", iterations = 1000, rho = 1.0e-1, absTol = 1.e-4, relTol = 1.e-4, arrayType)
 
   @test (norm(vec(I)-vec(Ireco))/norm(vec(I))) < 2e-1
 end
@@ -664,19 +540,10 @@ function testCSSenseReco3d(N=128;arrayType = Array)
   acqData = sample_kspace(acqData,4.0,"poisson",calsize=15)
 
   # 3d reco
-  params[:reco] = "multiCoil"    # encoding model
-  params[:reconSize] = (8,N,N)
-  params[:senseMaps] = reshape(sensMaps,8,N,N,2)
-  params[:sparseTrafo] = "Wavelet" #"nothing" #sparse trafo
-  params[:reg] = L1Regularization(1.e-3) #"TV"       # regularization
-  params[:solver] = ADMM    # solver
-  params[:iterations] = 1000
-  params[:rho] = 1.0e-1
-  params[:absTol] = 1.e-5
-  params[:relTol] = 1.e-4
-  params[:arrayType] = arrayType
 
-  Ireco = reconstruction(acqData, params)
+  Ireco = reconstruct("multiCoil", acqData; senseMaps = reshape(sensMaps,8,N,N,2), reconSize = (8,N,N),
+                      sparseTrafo = "Wavelet", penalties = [L1(0.0005)], solver = "ADMM", iterations = 1000,
+                      rho = 1.0e-1, absTol = 1.e-5, relTol = 1.e-4, arrayType)
 
   @test (norm(vec(I)-vec(Ireco))/norm(vec(I))) < 1e-1
 end
@@ -703,16 +570,12 @@ function testRegridding(N=64;arrayType = Array)
   # regridding
   acqDataReg = regrid(acqDataRad,(N,N))
   # cartesian reconstruction
-  params[:reco] = "standard"
-  params[:reconSize] = (N,N)
-  params[:solver] = CGNR
-  params[:reg] = L2Regularization(0.0)
-  params[:iterations] = 3
-  params[:arrayType] = arrayType
 
-  x_reg = collect(reshape(reconstruction(acqDataReg, params),N,N))
+  x_reg = collect(reshape(reconstruct("standard", acqDataReg; reconSize = (N,N), solver = "CGNR",
+                                      penalties = [L2(0.0)], iterations = 3, arrayType),N,N))
   circularShutter!(x_reg)
-  x_rad = collect(reshape(reconstruction(acqDataRad, params),N,N))
+  x_rad = collect(reshape(reconstruct("standard", acqDataRad; reconSize = (N,N), solver = "CGNR",
+                                      penalties = [L2(0.0)], iterations = 3, arrayType),N,N))
   circularShutter!(x_rad)
 
   k_reg = reshape(acqDataReg.kdata[1],N,N)

@@ -25,16 +25,6 @@ using PrecompileTools
       # do simulation
       acqData = simulation(I, params)
       
-      # reco parameters
-      params = Dict{Symbol, Any}()
-      params[:reco] = "multiCoil" #"standard"
-      params[:reconSize] = (N,N)
-      params[:reg] = L2Regularization(0.0)
-      params[:iterations] = 2
-      params[:solver] = CGNR
-      params[:senseMaps] = coilsens
-      
-
-      reconstruction(acqData, params)
+      reconstruct("multiCoil", acqData; reconSize = (N, N), senseMaps = coilsens, solver = "CGNR", iterations = 2)
     end
 end

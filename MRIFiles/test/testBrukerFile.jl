@@ -94,18 +94,8 @@ acq = AcquisitionData(raw,OffsetBruker=true)
 
 sens = espirit(acq,eigThresh_2 = 0);
 
-params = Dict{Symbol, Any}()
-params[:reco] = "multiCoil"    # encoding model
-params[:reconSize] = acq.encodingSize
-params[:sparseTrafo] = "Wavelet" #sparse trafo
-params[:reg] = L1Regularization(30.0)       # regularization
-params[:solver] = ADMM    # solver
-params[:iterations] = 3
-params[:iterationsInner] = 2
-params[:ρ] = 1.0e-1
-params[:senseMaps] = sens
-
-img_CS = abs.(reconstruction(acq, params))
+img_CS = abs.(reconstruct("multiCoil", acq; reconSize = acq.encodingSize, senseMaps = sens, solver = "ADMM",
+                          iterations = 3, rho = 0.1, penalties = [L1(15.0)], sparseTrafo = "Wavelet"))
 img_CS = permutedims(img_CS[:,:,:,1,1,1],[2,1,3])
 img_CS = img_CS ./ maximum(img_CS);
 

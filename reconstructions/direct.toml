@@ -1,0 +1,27 @@
+modality = "MRI"
+syntax = 1
+version = "0.1.0"
+
+[plan]
+_type = "MRIReco.DirectMRIReco"
+
+[form]
+label = "Direct reconstruction"
+help = "Fast reconstruction of fully sampled data in one pass, one image per coil and echo."
+
+    [[form.entries]]
+    key = "reconSize"
+    target = "reconSize"
+    label = "Image size"
+    group = "Image"
+    unit = "voxels"
+    [[form.entries]]
+    key = "correctionMap"
+    target = "cmap"
+    label = "Correction map"
+    group = "Encoding"
+    [[form.entries]]
+    key = "arrayType"
+    target = "arrayType"
+    label = "Device"
+    group = "Computation"

@@ -35,18 +35,45 @@ encodingSize(acqData), numChannels(acqData)
 
 # ## Reconstructing the Coil Images
 #
-# The reconstruction parameters are passed in a dictionary. `params[:reco] = "direct"` selects a direct
-# reconstruction, which for Cartesian data is an inverse fast Fourier transform. For non-Cartesian data, it applies
-# density compensation and the adjoint of a nonuniform fast Fourier transform instead, as in [Getting Started](@ref).
+# [`reconstruct`](@ref) takes the name of a reconstruction. `"direct"` selects a direct reconstruction, which for
+# Cartesian data is an inverse fast Fourier transform. For non-Cartesian data, it applies density compensation and the
+# adjoint of a nonuniform fast Fourier transform instead, as in [Getting Started](@ref). The settings of the
+# reconstruction are keywords, here the size of the image, which by default is the encoding size of the data:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (320, 320)
-coilImages = reconstruction(acqData, params)
+coilImages = reconstruct("direct", acqData; reconSize = (320, 320))
 size(coilImages)
 
-# The reconstruction returns one image per coil. The coils are the fifth of the six dimensions: x, y, z, echoes, coils
-# and repetitions. We plot the images with the following function:
+# ## The Image as a Tomogram
+#
+# The reconstruction returns a `Tomogram` of [Tomograms.jl](https://github.com/JuliaImageRecon/Tomograms.jl), the
+# image type that MRIReco.jl shares with other tomographic packages, such as those for magnetic particle imaging and
+# computed tomography. A tomogram is an array together with its domain: the names of its dimensions and, for the
+# spatial ones, a grid in physical space, so that every voxel has a position, here in millimeters. It can be used like
+# an array, and indexing keeps the domain. The functions of Tomograms.jl, which `using MRIReco` loads, read the
+# domain:
+
+dims(coilImages)
+
+# Every reconstruction returns these six dimensions: x, y and z, then the echoes, the coils and the repetitions. The
+# direct reconstruction keeps one image per coil, so the coil dimension has length 8. The grid of the spatial
+# dimensions holds the voxel size and the field of view from the data:
+
+voxelsize(geometry(coilImages))
+
+# The voxels are 0.5 mm wide in the slice. Along z, the voxel size is the thickness of the slice, which the file gives
+# as the third entry of its field of view. This slice was taken from a 3D acquisition, so that entry is the extent
+# of the whole volume, 153.6 mm.
+#
+# A tomogram can also carry metadata of your own: `withmeta(coilImages, (subject = "s01",))` returns the image with
+# this metadata, without copying the data, and `meta` reads it back.
+#
+# [Data Model](@ref data-model) describes the dimensions in more detail, and the
+# [documentation of Tomograms.jl](https://JuliaImageRecon.github.io/Tomograms.jl/dev) the image type and its
+# functions.
+#
+# ## Plotting the Coil Images
+#
+# We plot the images with the following function:
 
 function showimages(images, titles; columns = length(images))
     fig = Figure(size = (300 * columns, 310 * cld(length(images), columns)))
@@ -86,6 +113,6 @@ showimages([combinedImage[:, :, 1, 1, 1, 1]], ["Root sum of squares"])
 # - [Select and Prepare Profiles](@ref prepare-profiles) shows how to remove noise and calibration readouts from raw
 #   data before the conversion, and [Create AcquisitionData from Arrays](@ref acqdata-from-arrays) how to reconstruct
 #   data that MRIFiles cannot read.
-# - [Reconstruction Parameters](@ref reconstruction-parameters) lists the keys of the parameter dictionary, and the API
-#   reference describes [`reconstruction`](@ref) and the functions for reading files in
+# - [Reconstructions](@ref reconstructions) describes the reconstructions and their settings, and the API reference
+#   describes [`reconstruct`](@ref) and the functions for reading files in
 #   [MRIFiles](../../API/MRIFiles.md).

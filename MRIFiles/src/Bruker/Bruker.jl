@@ -245,6 +245,9 @@ function brukerParams(b::BrukerFile)
   params["institutionName"] = latin1toutf8(b["ACQ_institution"])
   params["stationName"] = b["ACQ_station"]
   params["systemVendor"] = "Bruker"
+  # the positions in the profile headers are in the gradient coordinates of the magnet, not in the patient
+  # coordinates (LPS) of MRD; until their conversion is clear, the data has no geometry
+  params["geometrySpace"] = nothing
 
   params["TR"] = acqRepetitionTime(b)
   params["TE"] = acqEchoTime(b)

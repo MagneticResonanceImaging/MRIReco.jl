@@ -16,12 +16,7 @@ acqData = simulation(I, params)
 
 # reco parameters
 params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-params[:reconSize] = (N,N)
-params[:alpha] = 1.75
-params[:m] = 4.0
-params[:K] = 28
-Ireco = reconstruction(acqData, params)
+Ireco = reconstruct("direct", acqData; reconSize = (N,N))
 
 saveImage( joinpath(tmpdir, "testReco.nii"), Ireco, false)
 IrecoLoaded = loadImage( joinpath(tmpdir, "testReco.nii") )

@@ -38,10 +38,7 @@ imageFFT[:, :, 1, 1, 1, 1] ≈ image
 # This is what the direct reconstruction of the acquisition data computes, but its result has the contrasts in the
 # fourth and the coils in the fifth dimension:
 
-recoParams = Dict{Symbol, Any}()
-recoParams[:reco] = "direct"
-recoParams[:reconSize] = (128, 96)
-reconstruction(acqData, recoParams) ≈ permutedims(imageFFT, (1, 2, 3, 5, 4, 6))
+reconstruct("direct", acqData) ≈ permutedims(imageFFT, (1, 2, 3, 5, 4, 6))
 
 # ## Undersampling and Going Back to Acquisition Data
 #
@@ -68,7 +65,7 @@ length(acqUnder.subsampleIndices[1])
 # y, horizontally in the figure, both with half the intensity, because the missing lines alias the image. The figure
 # shows the magnitude of the extracted k-space on a logarithmic scale and the two reconstructions:
 
-xUnder = reconstruction(acqUnder, recoParams)
+xUnder = reconstruct("direct", acqUnder)
 
 panels = [log10.(abs.(kspace[:, :, 1, 1, 1, 1]) .+ 1e-3) => "k-space, logarithmic",
           abs.(imageFFT[:, :, 1, 1, 1, 1]) => "Inverse FFT",

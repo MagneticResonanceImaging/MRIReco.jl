@@ -110,7 +110,7 @@ acqData = AcquisitionData(rawData)
 encodingSize(acqData), numSlices(acqData)
 
 # The data can then be reconstructed as in [Direct Reconstruction](@ref direct-reconstruction). Leave out
-# `params[:reconSize]`, which the tutorial sets to the size of the knee data. The image then has the matrix size of
+# `reconSize`, which the tutorial sets to the size of the knee data. The image then has the matrix size of
 # the data, here 96 × 96 for each of the 15 slices.
 #
 # MRIFiles reads Cartesian acquisitions from ParaVision 6 and ParaVision 360. The reader is tested with FLASH and

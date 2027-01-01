@@ -1,91 +1,49 @@
-export AbstractDirectMRIRecoParameters
-
-"""
-    AbstractDirectMRIRecoParameters <: AbstractMRIRecoParameters
-
-Abstract type for direct (non-iterative) MRI reconstruction parameters.
-Performs a direct Fourier-based image reconstruction.
-"""
-abstract type AbstractDirectMRIRecoParameters <: AbstractMRIRecoParameters end
-
 export DirectMRIReco
 
 """
-    DirectMRIReco{P} <: AbstractDirectMRIRecoAlgorithm
+    DirectMRIReco{S, C, W, arrT} <: AbstractDirectMRIRecoAlgorithm
 
 The reconstruction type `"direct"`: a direct image reconstruction which applies the adjoint of the encoding operator
 to the density-compensated k-space data.
-
-Its parameter is a [`DirectMRIRecoParameter`](@ref).
-"""
-@reconstruction mutable struct DirectMRIReco{P <: AbstractDirectMRIRecoParameters} <: AbstractDirectMRIRecoAlgorithm
-  @parameter parameter::P
-end
-
-export DirectMRIRecoParameter
-
-"""
-    DirectMRIRecoParameter{S, C, W, arrT} <: AbstractDirectMRIRecoParameters
-
-Parameters of the direct reconstruction [`DirectMRIReco`](@ref).
 
 # Fields
 - `reconSize::S` - Size of the image to reconstruct (default: `nothing`, the encoding size)
 - `cmap::C` - Complex correction map of two-dimensional data for off-resonance and relaxation, in the precision of
   the data, always approximated with `"nfft"`, which works for a map that varies within each slice and sampling
-  times that are not all equal (default: `nothing`); in the parameter dictionary of [`reconstruction`](@ref), its
-  key is `:cmap`, not `:correctionMap`
+  times that are not all equal (default: `nothing`); the form names it `correctionMap`
 - `weights::W` - Has to stay `nothing`: the reconstruction then weights the data with the density compensation
   factors, the squares of the weights from [`samplingDensity`](@ref)
 - `arrayType::Type{arrT}` - Array type of the reconstruction (default: `Array`)
 """
-@parameter struct DirectMRIRecoParameter{
+@reconstruction struct DirectMRIReco{
     S <: Union{Nothing, NTuple{D, Int64} where D},   # User supplied or default recon size
     C <: Union{Nothing, <:AbstractArray{<:Complex}}, # User supplied or no correction map
     W <: Union{Nothing, <:AbstractArray{<:Complex}}, # User supplied or sampling density
     arrT                                             # Array type
-  } <: AbstractDirectMRIRecoParameters
+  } <: AbstractDirectMRIRecoAlgorithm
+  "The size of the image. The encoding size of the data if not given."
   reconSize::S = nothing
+  "Complex map of the off-resonance and the relaxation of each voxel, for two-dimensional data."
   cmap::C = nothing
   weights::W = nothing
+  "The array type of the device, such as `CuArray` for an NVIDIA GPU."
   arrayType::Type{arrT} = Array
 end
 
-
-# Setup recon size
-(params::DirectMRIRecoParameter{Nothing})(algo::AbstractDirectMRIRecoAlgorithm, acqData::AcquisitionData) = params(algo, acqData, encodingSize(acqData))
-(params::DirectMRIRecoParameter)(algo::AbstractDirectMRIRecoAlgorithm, acqData::AcquisitionData) = params(algo, acqData, params.reconSize)
-
-# Prepare image
-function (params::AbstractDirectMRIRecoParameters)(algo::AbstractDirectMRIRecoAlgorithm, acqData::AcquisitionData{T}, reconSize::NTuple{D, Int64}) where {T, D}
+function AbstractImageReconstruction.perform(algo::DirectMRIReco, acqData::AcquisitionData{T}) where T
+  (; arrayType) = algo
+  reconSize = something(algo.reconSize, encodingSize(acqData))
   encDims = ndims(trajectory(acqData))
-  if encDims!=D
-    error("reco-dimensionality $D and encoding-dimensionality $(encDims) do not match")
+  if encDims != length(reconSize)
+    error("reco-dimensionality $(length(reconSize)) and encoding-dimensionality $(encDims) do not match")
   end
 
-  numContr, numChan, numSl, numRep = numContrasts(acqData), numChannels(acqData), numSlices(acqData), numRepetitions(acqData)
+  numContr, numChan = numContrasts(acqData), numChannels(acqData)
+  numSl, numRep = numSlices(acqData), numRepetitions(acqData)
   Ireco = zeros(Complex{T}, prod(reconSize), numSl, numContr, numChan, numRep)
-
-  Ireco = with(MRIRECO_CONTEXT => MRIRecoContext(reconSize, acqData, params.arrayType)) do
-    return params(algo, Ireco, acqData)
-  end
-
-  Ireco = reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, numChan, numRep)
-  return makeAxisArray(Ireco, acqData)
-end
-
-# Reconstruction loop
-function (params::DirectMRIRecoParameter)(::Type{<:AbstractDirectMRIRecoAlgorithm}, Ireco::Array{Complex{T}, 5}, acqData::AcquisitionData{T}) where T
-  numSl = size(Ireco, 2)
-  numContr = size(Ireco, 3)
-  numChan = size(Ireco, 4)
-  numRep = size(Ireco, 5)
-
-  correctionMap = isnothing(params.cmap) ? similar(Ireco, 0) : params.cmap
-  reconSize = ctx_reconSize()
-  weights = isnothing(params.weights) ? samplingDensity(acqData, reconSize) : params.weights
-  arrayType = ctx_arrayType()
-  S = ctx_storageType()
+  correctionMap = something(algo.cmap, Complex{T}[])
+  weights = isnothing(algo.weights) ? samplingDensity(acqData, reconSize) : algo.weights
+  S = storagetype(arrayType, T)
 
   for i = 1:numSl
     F = encodingOps_simple(acqData, reconSize, slice=i, correctionMap=correctionMap, S = S)
@@ -103,5 +61,5 @@ function (params::DirectMRIRecoParameter)(::Type{<:AbstractDirectMRIRecoAlgorith
     end
   end
 
-  return Ireco
+  return makeImage(reshape(Ireco, volumeSize(reconSize, numSl)..., numContr, numChan, numRep), acqData)
 end

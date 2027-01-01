@@ -27,9 +27,7 @@ typeof(acqData)
 
 # The data has the precision of the array, here single precision. A direct reconstruction returns the phantom:
 
-params = Dict{Symbol, Any}()
-params[:reco] = "direct"
-image = reconstruction(acqData, params)
+image = reconstruct("direct", acqData)
 image[:, :, 1, 1, 1, 1] ≈ phantom
 
 # The constructor interprets the array as follows:
@@ -106,7 +104,7 @@ nothing #hide
 
 using CairoMakie
 
-image = reconstruction(acqData, params)
+image = reconstruct("direct", acqData)
 
 fig = Figure(size = (350, 350))
 ax = Axis(fig[1, 1], aspect = DataAspect(), yreversed = true,
@@ -143,7 +141,7 @@ data = repeat(samples, 1, 1, 2, 3)
 kdata = [data[:, :, c, s] for c in 1:2, s in 1:3, r in 1:1]
 trs = [Trajectory(nodes, 200, N; circular = true) for c in 1:2]
 acqData = AcquisitionData(trs, kdata; encodingSize = (N, N))
-size(reconstruction(acqData, params))
+size(reconstruct("direct", acqData))
 
 # The image has three slices in its third and two contrasts in its fourth dimension.
 #

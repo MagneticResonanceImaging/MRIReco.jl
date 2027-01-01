@@ -131,6 +131,10 @@ from a Bruker dataset doesn't. MRIFiles does not export `save`, a function of Fi
 To save `AcquisitionData`, convert it with `RawAcquisitionData` first.
 """
 function FileIO.save(f::ISMRMRDFile, acq::RawAcquisitionData, dataset="dataset")
+  # MRD stores positions and directions in LPS; another space would be read back as LPS
+  space = get(acq.params, "geometrySpace", MRIBase.LPS())
+  space === nothing || space == MRIBase.LPS() ||
+    @warn "the positions lie in $(space), but MRD files store them in LPS; reading the file gives them as LPS"
   h5open(f.filename, "w") do file
     headerStr = GeneralParametersToXML(acq.params)
     write(file, "/$(dataset)/xml", [headerStr]) # [] ensures that we store as var string

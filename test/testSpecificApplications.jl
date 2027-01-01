@@ -11,17 +11,13 @@ function testConversionAcqToRaw(N=32)
 
     acqDataRad = simulation(x, params)
 
-    params = Dict{Symbol, Any}()
-    params[:reco] = "direct"
-    params[:reconSize] = (N,N)
-
-    Ireco = reconstruction(acqDataRad, params)
+    Ireco = reconstruct("direct", acqDataRad; reconSize = (N,N))
 
     # convert acqDataRad to rawRad
     rawRad = RawAcquisitionData(acqDataRad)
     acqRad = AcquisitionData(rawRad)
 
-    Ireco2 = reconstruction(acqRad, params)
+    Ireco2 = reconstruct("direct", acqRad; reconSize = (N,N))
 
     @test (norm(vec(Ireco)-vec(Ireco2))/norm(vec(Ireco))) < 1e-5
 
@@ -38,17 +34,13 @@ function testConversionAcqToRaw(N=32)
 
     acqDataRad = simulation(x, params)
 
-    params = Dict{Symbol, Any}()
-    params[:reco] = "direct"
-    params[:reconSize] = (N,N,N)
-
-    Ireco = reconstruction(acqDataRad, params)
+    Ireco = reconstruct("direct", acqDataRad; reconSize = (N,N,N))
 
     # convert acqDataRad to rawRad
     rawRad = RawAcquisitionData(acqDataRad)
     acqRad = AcquisitionData(rawRad)
 
-    Ireco2 = reconstruction(acqRad, params)
+    Ireco2 = reconstruct("direct", acqRad; reconSize = (N,N,N))
     @test (norm(vec(Ireco)-vec(Ireco2))/norm(vec(Ireco))) < 1e-4
 end
 
@@ -64,10 +56,6 @@ function testBinning(N=32)
     params[:numSamplingPerProfile] = round(Int64,N)
 
     acqRad = simulation(x, params)
-
-    params = Dict{Symbol, Any}()
-    params[:reco] = "direct"
-    params[:reconSize] = (N,N)
 
     # convert acqDataRad to rawRad
     rawRad = RawAcquisitionData(acqRad)
@@ -90,7 +78,7 @@ function testBinning(N=32)
     @test length(acqRad2.kdata) == 2
     @test size(acqRad2.kdata[1],1)/N == 900/3
     @test size(acqRad2.kdata[2],1)/N == 2*900/3
-    Ireco3 = reconstruction(acqRad2, params)
+    Ireco3 = reconstruct("direct", acqRad2; reconSize = (N,N))
 
     @test (norm(vec(Ireco3[:,:,1,1])-vec(Ireco3[:,:,1,2]))/norm(vec(Ireco3[:,:,1,2]))) < 0.05
 end
@@ -116,16 +104,8 @@ function testSubspace(N=32)
 
     acqData = simulation( real(x), params )
 
-    params = Dict{Symbol, Any}()
-    params[:reconSize] = (N,N)
-    params[:reco] = "multiCoilMultiEcho"
-    #params[:sparseTrafo] = "nothing" #"nothing" #sparse trafo
-    params[:reg] = L2Regularization(1.e-3)
-    params[:iterations] = 1
-    params[:solver] = CGNR
-    params[:senseMaps] = reshape(coilsens,N,N,1,8)
-
-    x_approx= reconstruction(acqData,params)
+    x_approx= reconstruct("multiCoilMultiEcho", acqData; reconSize = (N,N), penalties = [L2(1.e-3)], iterations = 1,
+                          solver = "CGNR", senseMaps = reshape(coilsens,N,N,1,8))
 
     ## create basis
     function createExpBasis(TE_vec::AbstractVector{T},T2_vec::AbstractVector{T}) where {T<:Real}
@@ -146,26 +126,16 @@ function testSubspace(N=32)
     svd_obj = svd(sDict)
     basis = Complex.(svd_obj.V)[:,1:10]
 
-    params = Dict{Symbol, Any}()
-    params[:reconSize] = (N,N)
-    params[:reco] = "multiCoilMultiEchoSubspace"
-    #params[:sparseTrafo] = "nothing" #"nothing" #sparse trafo
-    params[:reg] = L2Regularization(1.e-3)
-    params[:iterations] = 1
-    params[:solver] = CGNR
-    params[:senseMaps] = reshape(coilsens,N,N,1,8)
-    params[:basis] = basis
-
-    α = reconstruction(acqData,params)
+    α = reconstruct("multiCoilMultiEchoSubspace", acqData; reconSize = (N,N), penalties = [L2(1.e-3)],
+                    iterations = 1, solver = "CGNR", senseMaps = reshape(coilsens,N,N,1,8), basis)
     x_approx2 = applySubspace(α,basis)
 
     relError = norm(x_approx - x_approx2)/norm(x_approx)
     @test relError < 5e-3
 
-    params[:reg] = L1Regularization(1.e-3)
-    params[:sparseTrafo] = "Wavelet" #sparse trafo
-    params[:solver] = FISTA
-    α = reconstruction(acqData,params)
+    α = reconstruct("multiCoilMultiEchoSubspace", acqData; reconSize = (N,N), penalties = [L1(1.e-3)],
+                    iterations = 1, solver = "FISTA", senseMaps = reshape(coilsens,N,N,1,8), basis,
+                    sparseTrafo = "Wavelet")
 
     relError = norm(x_approx - x_approx2)/norm(x_approx)
     @test relError < 5e-3

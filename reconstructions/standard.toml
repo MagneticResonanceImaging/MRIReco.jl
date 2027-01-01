@@ -1,0 +1,501 @@
+modality = "MRI"
+syntax = 1
+version = "0.1.0"
+
+[plan]
+_type = "MRIReco.StandardReconstruction"
+
+    [plan.encodingParams]
+    _type = "MRIReco.EncodingParameters"
+
+    [plan.solverParams]
+    _type = "MRIReco.LeastSquaresSolverParameter"
+
+        [plan.solverParams.regParams]
+        _type = "MRIReco.RegularizationParameters"
+
+            [plan.solverParams.regParams.constraints]
+            _type = "MRIReco.ConstraintParameters"
+
+        [plan.solverParams.solver]
+        _type = "TomographicProblems.RegLS.ADMMSpec"
+        iterations = 30
+        vary_rho = "none"
+
+            [plan.solverParams.solver.normalizeReg]
+            _type = "RegularizedLeastSquares.NoNormalization"
+
+                [plan.solverParams.solver.normalizeReg._value]
+
+    [plan.weightingParams]
+    _type = "MRIReco.DensityWeightingParameters"
+
+[form]
+label = "Iterative reconstruction"
+help = "Fits one image per coil and echo to its data."
+
+    [[form.entries]]
+    key = "reconSize"
+    target = "reconSize"
+    label = "Image size"
+    group = "Image"
+    unit = "voxels"
+    [[form.entries]]
+    key = "solver"
+    target = "solverParams.solver"
+    label = "Solver"
+    group = "Solver"
+
+        [[form.entries.choices]]
+        name = "ADMM"
+        help = "Splits the problem, for several penalties and transforms."
+
+            [[form.entries.choices.entries]]
+            key = "iterations"
+            target = "iterations"
+            label = "Iterations"
+            group = "Solver"
+            limits = [1, 10000]
+            [[form.entries.choices.entries]]
+            key = "rho"
+            target = "rho"
+            label = "Penalty parameter"
+            group = "Solver"
+            [[form.entries.choices.entries]]
+            key = "iterationsCG"
+            target = "iterationsCG"
+            label = "Inner CG iterations"
+            group = "Solver"
+            limits = [1, 1000]
+            [[form.entries.choices.entries]]
+            key = "normalizeReg"
+            target = "normalizeReg"
+            label = "Penalty scaling"
+            group = "Advanced solver options"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "measurement"
+
+                    [form.entries.choices.entries.choices.value]
+                    _type = "RegularizedLeastSquares.MeasurementBasedNormalization"
+
+                        [form.entries.choices.entries.choices.value._value]
+            [[form.entries.choices.entries]]
+            key = "vary_rho"
+            target = "vary_rho"
+            label = "Penalty adaptation"
+            group = "Advanced solver options"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "balance"
+                value = "balance"
+                [[form.entries.choices.entries.choices]]
+                name = "PnP"
+                value = "PnP"
+            [[form.entries.choices.entries]]
+            key = "relTol"
+            target = "relTol"
+            label = "Relative tolerance"
+            group = "Advanced solver options"
+            [[form.entries.choices.entries]]
+            key = "absTol"
+            target = "absTol"
+            label = "Absolute tolerance"
+            group = "Advanced solver options"
+            [[form.entries.choices.entries]]
+            key = "tolInner"
+            target = "tolInner"
+            label = "Inner CG tolerance"
+            group = "Advanced solver options"
+        [[form.entries.choices]]
+        name = "SplitBregman"
+        help = "Splits the problem like ADMM, with an additional loop."
+
+            [form.entries.choices.value]
+            _type = "TomographicProblems.RegLS.SplitBregmanSpec"
+            iterations = 30
+
+                [form.entries.choices.value.normalizeReg]
+                _type = "RegularizedLeastSquares.NoNormalization"
+
+                    [form.entries.choices.value.normalizeReg._value]
+
+            [[form.entries.choices.entries]]
+            key = "iterations"
+            target = "iterations"
+            label = "Iterations"
+            group = "Solver"
+            limits = [1, 10000]
+            [[form.entries.choices.entries]]
+            key = "iterationsInner"
+            target = "iterationsInner"
+            label = "Inner iterations"
+            group = "Solver"
+            limits = [1, 1000]
+            [[form.entries.choices.entries]]
+            key = "rho"
+            target = "rho"
+            label = "Penalty parameter"
+            group = "Solver"
+            [[form.entries.choices.entries]]
+            key = "iterationsCG"
+            target = "iterationsCG"
+            label = "Inner CG iterations"
+            group = "Solver"
+            limits = [1, 1000]
+            [[form.entries.choices.entries]]
+            key = "normalizeReg"
+            target = "normalizeReg"
+            label = "Penalty scaling"
+            group = "Advanced solver options"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "measurement"
+
+                    [form.entries.choices.entries.choices.value]
+                    _type = "RegularizedLeastSquares.MeasurementBasedNormalization"
+
+                        [form.entries.choices.entries.choices.value._value]
+            [[form.entries.choices.entries]]
+            key = "relTol"
+            target = "relTol"
+            label = "Relative tolerance"
+            group = "Advanced solver options"
+            [[form.entries.choices.entries]]
+            key = "absTol"
+            target = "absTol"
+            label = "Absolute tolerance"
+            group = "Advanced solver options"
+            [[form.entries.choices.entries]]
+            key = "tolInner"
+            target = "tolInner"
+            label = "Inner CG tolerance"
+            group = "Advanced solver options"
+        [[form.entries.choices]]
+        name = "CGNR"
+        help = "Conjugate gradients, fast without penalties. Takes only L2 penalties."
+
+            [form.entries.choices.value]
+            _type = "TomographicProblems.RegLS.CGNRSpec"
+            iterations = 30
+
+                [form.entries.choices.value.normalizeReg]
+                _type = "RegularizedLeastSquares.NoNormalization"
+
+                    [form.entries.choices.value.normalizeReg._value]
+
+            [[form.entries.choices.entries]]
+            key = "iterations"
+            target = "iterations"
+            label = "Iterations"
+            group = "Solver"
+            limits = [1, 10000]
+            [[form.entries.choices.entries]]
+            key = "normalizeReg"
+            target = "normalizeReg"
+            label = "Penalty scaling"
+            group = "Advanced solver options"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "measurement"
+
+                    [form.entries.choices.entries.choices.value]
+                    _type = "RegularizedLeastSquares.MeasurementBasedNormalization"
+
+                        [form.entries.choices.entries.choices.value._value]
+            [[form.entries.choices.entries]]
+            key = "relTol"
+            target = "relTol"
+            label = "Relative tolerance"
+            group = "Advanced solver options"
+        [[form.entries.choices]]
+        name = "FISTA"
+        help = "Accelerated gradient steps, for one penalty."
+
+            [form.entries.choices.value]
+            _type = "TomographicProblems.RegLS.FISTASpec"
+            iterations = 30
+            restart = "none"
+
+                [form.entries.choices.value.normalizeReg]
+                _type = "RegularizedLeastSquares.NoNormalization"
+
+                    [form.entries.choices.value.normalizeReg._value]
+
+            [[form.entries.choices.entries]]
+            key = "iterations"
+            target = "iterations"
+            label = "Iterations"
+            group = "Solver"
+            limits = [1, 10000]
+            [[form.entries.choices.entries]]
+            key = "rho"
+            target = "rho"
+            label = "Step size"
+            group = "Solver"
+            [[form.entries.choices.entries]]
+            key = "restart"
+            target = "restart"
+            label = "Restart"
+            group = "Solver"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "gradient"
+                value = "gradient"
+            [[form.entries.choices.entries]]
+            key = "normalizeReg"
+            target = "normalizeReg"
+            label = "Penalty scaling"
+            group = "Advanced solver options"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "measurement"
+
+                    [form.entries.choices.entries.choices.value]
+                    _type = "RegularizedLeastSquares.MeasurementBasedNormalization"
+
+                        [form.entries.choices.entries.choices.value._value]
+            [[form.entries.choices.entries]]
+            key = "theta"
+            target = "theta"
+            label = "Acceleration start"
+            group = "Advanced solver options"
+            [[form.entries.choices.entries]]
+            key = "relTol"
+            target = "relTol"
+            label = "Relative tolerance"
+            group = "Advanced solver options"
+        [[form.entries.choices]]
+        name = "OptISTA"
+        help = "A variant of FISTA with optimized steps."
+
+            [form.entries.choices.value]
+            _type = "TomographicProblems.RegLS.OptISTASpec"
+            iterations = 30
+
+                [form.entries.choices.value.normalizeReg]
+                _type = "RegularizedLeastSquares.NoNormalization"
+
+                    [form.entries.choices.value.normalizeReg._value]
+
+            [[form.entries.choices.entries]]
+            key = "iterations"
+            target = "iterations"
+            label = "Iterations"
+            group = "Solver"
+            limits = [1, 10000]
+            [[form.entries.choices.entries]]
+            key = "rho"
+            target = "rho"
+            label = "Step size"
+            group = "Solver"
+            [[form.entries.choices.entries]]
+            key = "normalizeReg"
+            target = "normalizeReg"
+            label = "Penalty scaling"
+            group = "Advanced solver options"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "measurement"
+
+                    [form.entries.choices.entries.choices.value]
+                    _type = "RegularizedLeastSquares.MeasurementBasedNormalization"
+
+                        [form.entries.choices.entries.choices.value._value]
+            [[form.entries.choices.entries]]
+            key = "theta"
+            target = "theta"
+            label = "Acceleration start"
+            group = "Advanced solver options"
+            [[form.entries.choices.entries]]
+            key = "relTol"
+            target = "relTol"
+            label = "Relative tolerance"
+            group = "Advanced solver options"
+        [[form.entries.choices]]
+        name = "POGM"
+        help = "A variant of FISTA that often needs fewer iterations."
+
+            [form.entries.choices.value]
+            _type = "TomographicProblems.RegLS.POGMSpec"
+            iterations = 30
+            restart = "none"
+
+                [form.entries.choices.value.normalizeReg]
+                _type = "RegularizedLeastSquares.NoNormalization"
+
+                    [form.entries.choices.value.normalizeReg._value]
+
+            [[form.entries.choices.entries]]
+            key = "iterations"
+            target = "iterations"
+            label = "Iterations"
+            group = "Solver"
+            limits = [1, 10000]
+            [[form.entries.choices.entries]]
+            key = "rho"
+            target = "rho"
+            label = "Step size"
+            group = "Solver"
+            [[form.entries.choices.entries]]
+            key = "restart"
+            target = "restart"
+            label = "Restart"
+            group = "Solver"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "gradient"
+                value = "gradient"
+            [[form.entries.choices.entries]]
+            key = "normalizeReg"
+            target = "normalizeReg"
+            label = "Penalty scaling"
+            group = "Advanced solver options"
+
+                [[form.entries.choices.entries.choices]]
+                name = "none"
+                [[form.entries.choices.entries.choices]]
+                name = "measurement"
+
+                    [form.entries.choices.entries.choices.value]
+                    _type = "RegularizedLeastSquares.MeasurementBasedNormalization"
+
+                        [form.entries.choices.entries.choices.value._value]
+            [[form.entries.choices.entries]]
+            key = "theta"
+            target = "theta"
+            label = "Acceleration start"
+            group = "Advanced solver options"
+            [[form.entries.choices.entries]]
+            key = "sigma_fac"
+            target = "sigma_fac"
+            label = "Momentum factor"
+            group = "Advanced solver options"
+            limits = [0, 1]
+            [[form.entries.choices.entries]]
+            key = "relTol"
+            target = "relTol"
+            label = "Relative tolerance"
+            group = "Advanced solver options"
+    [[form.entries]]
+    key = "penalties"
+    target = "solverParams.regParams.penalties"
+    label = "Penalties"
+    group = "Regularization"
+    [[form.entries]]
+    key = "sparseTrafo"
+    target = "solverParams.regParams.sparseTrafo"
+    label = "Sparsifying transform"
+    help = "The transform in which the image has few large values, such as `\"Wavelet\"`, for the first penalty or as a list with one per penalty."
+    group = "Regularization"
+    [[form.entries]]
+    key = "enforcePositive"
+    target = "solverParams.regParams.constraints.enforcePositive"
+    label = "Positive values"
+    group = "Regularization"
+    [[form.entries]]
+    key = "enforceReal"
+    target = "solverParams.regParams.constraints.enforceReal"
+    label = "Real values"
+    group = "Regularization"
+    [[form.entries]]
+    key = "weighting"
+    target = "weightingParams"
+    label = "Weights"
+    help = "The weights of the samples in the comparison of the image with the data."
+    group = "Weights"
+
+        [[form.entries.choices]]
+        name = "density"
+        help = "Less weight for samples in densely sampled parts of the k-space."
+        [[form.entries.choices]]
+        name = "uniform"
+        help = "All samples have the same weight."
+
+            [form.entries.choices.value]
+            _type = "MRIReco.UniformWeightingParameters"
+        [[form.entries.choices]]
+        name = "custom"
+        help = "Weights of your own."
+
+            [form.entries.choices.value]
+            _type = "MRIReco.CustomWeightingParameters"
+
+            [[form.entries.choices.entries]]
+            key = "weights"
+            target = "weights"
+            label = "Sample weights"
+    [[form.entries]]
+    key = "correctionMap"
+    target = "encodingParams.correctionMap"
+    label = "Correction map"
+    group = "Encoding"
+    [[form.entries]]
+    key = "method"
+    target = "encodingParams.method"
+    label = "Approximation"
+    group = "Encoding"
+
+        [[form.entries.choices]]
+        name = "nfft"
+        value = "nfft"
+        [[form.entries.choices]]
+        name = "leastsquare"
+        value = "leastsquare"
+        [[form.entries.choices]]
+        name = "hist"
+        value = "hist"
+        [[form.entries.choices]]
+        name = "svd"
+        value = "svd"
+    [[form.entries]]
+    key = "K"
+    target = "encodingParams.K"
+    label = "Terms of the approximation"
+    group = "Encoding"
+    [[form.entries]]
+    key = "K_tol"
+    target = "encodingParams.K_tol"
+    label = "Tolerance of the approximation"
+    group = "Advanced encoding options"
+    [[form.entries]]
+    key = "toeplitz"
+    target = "encodingParams.toeplitz"
+    label = "Toeplitz approach"
+    group = "Advanced encoding options"
+    [[form.entries]]
+    key = "oversamplingFactor"
+    target = "encodingParams.oversamplingFactor"
+    label = "NFFT oversampling"
+    group = "Advanced encoding options"
+    [[form.entries]]
+    key = "kernelSize"
+    target = "encodingParams.kernelSize"
+    label = "NFFT kernel size"
+    group = "Advanced encoding options"
+    [[form.entries]]
+    key = "scheduler"
+    target = "scheduler"
+    label = "Scheduler"
+    group = "Computation"
+    [[form.entries]]
+    key = "arrayType"
+    target = "arrayType"
+    label = "Device"
+    group = "Computation"
